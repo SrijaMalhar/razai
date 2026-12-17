@@ -206,6 +206,75 @@ export class RazaiService {
           }),
       },
 
+      // ------------------------------------------------------------ volunteer
+      claim: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          await L.ensureVolunteer(caller.userId, caller.name);
+          try {
+            return await L.claim({
+              bundleId: str(input, 'bundleId'),
+              shelterId: str(input, 'shelterId'),
+              volunteerId: caller.userId,
+              requestId: str(input, 'requestId'),
+            });
+          } catch (e) {
+            // Say who got there first, so a lost race reads as teamwork rather than an error.
+            const holder = e instanceof RazaiError && e.code === 'BUNDLE_TAKEN' ? e.detail?.holderId : undefined;
+            if (typeof holder === 'string' && e instanceof RazaiError && e.detail?.state === 'RESERVED') {
+              const name = (await L.volunteerName(holder).catch(() => undefined)) ?? 'Another volunteer';
+              throw new RazaiError('BUNDLE_TAKEN', `${name} reserved this a moment ago. Pick your next best run below.`, e.detail);
+            }
+            throw e;
+          }
+        },
+      },
+      release: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer', 'coordinator');
+          return L.release({ bundleId: str(input, 'bundleId'), reason: 'RELEASED', actor: caller.role === 'coordinator' ? 'coordinator' : caller.userId });
+        },
+      },
+      pickup: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          return L.pickup({ bundleId: str(input, 'bundleId'), scannedId: str(input, 'scannedId'), volunteerId: caller.userId, requestId: str(input, 'requestId') });
+        },
+      },
+      verify: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          const code = str(input, 'code', 8);
+          if (!/^\d{4}$/.test(code)) throw new RazaiError('INVALID_INPUT', 'The code is 4 digits');
+          return L.verifyWithCode({ bundleId: str(input, 'bundleId'), volunteerId: caller.userId, code, requestId: str(input, 'requestId') });
+        },
+      },
+      handOver: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          return L.handOver({ bundleId: str(input, 'bundleId'), volunteerId: caller.userId, requestId: str(input, 'requestId') });
+        },
+      },
+      acceptRedirect: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          return L.acceptRedirect({ volunteerId: caller.userId, bundleId: str(input, 'bundleId'), requestId: str(input, 'requestId') });
+        },
+      },
+      declineRedirect: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          await L.declineRedirect({ volunteerId: caller.userId, bundleId: str(input, 'bundleId') });
+          return { ok: true };
+        },
+      },
     };
   }
 
