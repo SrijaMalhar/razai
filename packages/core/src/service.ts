@@ -5,6 +5,7 @@ import { checkBalance } from './balance.js';
 import { detectEscalations } from './escalations.js';
 import { rankNeeds, suggestRuns } from './priority.js';
 import { rushTest } from './rush.js';
+import { compareCoordination } from './compare.js';
 import { ITEMS, type Item, type Role } from './types.js';
 
 export interface Caller {
@@ -88,6 +89,14 @@ export class RazaiService {
     const L = deps.ledger;
     this.ops = {
       // ------------------------------------------------------------ reads
+      compare: {
+        write: false,
+        run: async (_input, caller) => {
+          requireRole(caller, 'coordinator');
+          const snap = await L.snapshot();
+          return compareCoordination(snap, { now: this.now(), forecasts: await deps.forecasts.get(snap.shelters) });
+        },
+      },
       me: {
         write: false,
         run: async (_input, caller) => caller,
