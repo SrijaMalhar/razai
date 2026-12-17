@@ -46,18 +46,19 @@ export async function rushTest(
   const winners = new Map<string, string>(); // bundleId -> volunteer
   let waiting = ids;
 
-  // Wave 1: everyone sees the same top three runs. Wave 2: whoever lost takes their next best run, like the app suggests.
-  for (let wave = 0; wave < 2 && waiting.length; wave++) {
+  // Wave 1: everyone sees the same top three runs and most tap the first.
+  // Waves 2 and 3: whoever lost looks again, like the app suggests, and spreads over what is still free.
+  for (let wave = 0; wave < 3 && waiting.length; wave++) {
     const snap = await ledger.snapshot();
     const options = suggestRuns({
       bundles: snap.bundles, points: snap.points, shelters: snap.shelters, needs: snap.needs,
-      now: opts.now(), forecasts: opts.forecasts, limit: 3,
+      now: opts.now(), forecasts: opts.forecasts, limit: wave === 0 ? 3 : 6,
     });
     if (!options.length) break;
     const results = await Promise.all(
       waiting.map(async (volunteerId, i) => {
         // Most people tap the first card they see.
-        const pick = options[i % 10 < 6 ? 0 : i % 10 < 9 ? 1 : 2] ?? options[0]!;
+        const pick = (wave === 0 ? options[i % 10 < 6 ? 0 : i % 10 < 9 ? 1 : 2] : options[i % options.length]) ?? options[0]!;
         report.taps++;
         try {
           await ledger.claim({ bundleId: pick.bundleId, shelterId: pick.shelterId, volunteerId, requestId: `rush-${opts.runId}-${wave}-${volunteerId}` });
