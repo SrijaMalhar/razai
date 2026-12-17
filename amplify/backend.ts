@@ -26,6 +26,15 @@ const expireFn = backend.expire.resources.lambda;
 const telegramFn = backend.telegram.resources.lambda;
 const voiceFn = backend.voice.resources.lambda;
 
+// ------------------------------------------------------------------ sign-in that lasts a drive night
+// A volunteer can be out of signal for a long stretch. With Cognito's default 1-hour tokens the app would
+// open to the sign-in form once that hour passed offline, so access and ID tokens last 8 hours instead.
+// Refresh tokens keep the default 30 days.
+const { cfnUserPoolClient } = backend.auth.resources.cfnResources;
+cfnUserPoolClient.accessTokenValidity = 8;
+cfnUserPoolClient.idTokenValidity = 8;
+cfnUserPoolClient.tokenValidityUnits = { accessToken: 'hours', idToken: 'hours' };
+
 // ------------------------------------------------------------------ the ledger table
 // Same layout as packages/core/src/table.ts (used locally and in tests).
 const table = new Table(stack, 'Ledger', {
