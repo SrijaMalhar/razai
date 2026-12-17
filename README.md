@@ -75,6 +75,27 @@ and runs unchanged in Lambda, in tests, and in local mode.
 | [`packages/local`](packages/local) | A small HTTP server that runs the same core against DynamoDB Local, for development |
 | [`scripts/`](scripts/) | Cloud seeding, Telegram setup, and the voice flow end-to-end check |
 
+## What it costs to run
+
+An estimate for one city drive that runs **8 nights a month**. Each night is 4 hours with 1 coordinator,
+30 volunteers and 10 caretakers online; 300 bundles logged and delivered; 60 need updates; 30 voice notes of
+about 30 seconds; 100 donor emails.
+
+| Service | Per month | What drives it |
+| --- | --- | --- |
+| AWS AppSync | $3.30 | About 76,000 queries and mutations and 53,000 live updates a night: every open screen refreshes on each change and every 30 s |
+| Amazon DynamoDB (on-demand) | $1.75 | About 20 read units per screen refresh for a 300-bundle drive (measured on DynamoDB Local); writes cost pennies |
+| AWS Amplify Hosting | $1.05 | About 20 five-minute builds |
+| Amazon Transcribe | $0.72 | 30 half-minute notes a night |
+| AWS Secrets Manager | $0.40 | One secret, the bot token |
+| Amazon Bedrock (Nova 2 Lite) | $0.31 | About 2,000 tokens in and 200 out per note |
+| AWS Lambda | $0 | About 620,000 invocations and 45,000 GB-seconds, inside the monthly free 1M requests and 400,000 GB-seconds |
+| SNS, EventBridge Scheduler, Cognito, S3, logs | about $0.10 | Inside their free tiers: 1,000 emails, 14 million schedules and 10,000 monthly users |
+| **Total** | **about $7.60 (about ₹700)** | |
+
+Prices are for ap-south-1 from the AWS Price List API on 17 December 2026, converted at about ₹92 to the dollar.
+They are estimates, not a bill: a busier drive mostly adds AppSync and DynamoDB reads.
+
 ## Run it locally
 
 Needs Node.js 22 and Java 17+ (for DynamoDB Local).
