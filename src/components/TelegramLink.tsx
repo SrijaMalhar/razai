@@ -18,7 +18,7 @@ export function TelegramLink() {
     return (
       <div className="card tg">
         <b>Update by voice note</b>
-        <div className="faint">Telegram voice notes work on the AWS build. In local mode, use the steppers below.</div>
+        <div className="faint">Telegram voice notes work on the AWS build. In local mode, use the steppers above.</div>
       </div>
     );
   }

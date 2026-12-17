@@ -285,6 +285,7 @@ label.field input, label.field select {
 @media (max-width: 640px) {
   .brand small { display: none; }
   .topbar { padding: 10px 12px; gap: 10px; }
+  .mode { white-space: nowrap; }
   .topbar .who span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
