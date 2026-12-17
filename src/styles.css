@@ -343,3 +343,10 @@ label.field input, label.field select {
 .cmp-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #2f6fae; }
 .cmp-col.chat .cmp-fill { background: #c98a2b; }
 .cmp-over { font-weight: 700; color: #b23b2e; }
+
+/* ---------- offline outbox (volunteer) */
+.notice.offline { background: #eef2f6; color: var(--ink); }
+.card.sync { padding: 12px 14px; }
+.sync-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.sync-list li + li { border-top: 1px solid var(--line); padding-top: 8px; }
+.sync-list .pill { flex-shrink: 0; }
