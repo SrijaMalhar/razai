@@ -2,6 +2,7 @@ import { a, defineData, type ClientSchema } from '@aws-amplify/backend';
 import { rpc } from '../functions/rpc/resource';
 import { stream } from '../functions/stream/resource';
 import { expire } from '../functions/expire/resource';
+import { telegram } from '../functions/telegram/resource';
 
 /**
  * The ledger lives in its own DynamoDB table (see backend.ts), not in Amplify models,
@@ -59,6 +60,7 @@ const schema = a
     allow.resource(rpc).to(['mutate']),
     allow.resource(stream).to(['mutate']),
     allow.resource(expire).to(['mutate']),
+    allow.resource(telegram).to(['mutate']),
   ]);
 
 export type Schema = ClientSchema<typeof schema>;
