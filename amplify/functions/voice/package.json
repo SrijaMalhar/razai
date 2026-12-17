@@ -1,0 +1,10 @@
+{
+  "name": "razai-voice-function",
+  "private": true,
+  "type": "module",
+  "description": "Kept out of the root workspace: the Strands Agents SDK needs zod 4, the Amplify CLI pins zod 3.",
+  "dependencies": {
+    "@strands-agents/sdk": "1.29.0",
+    "zod": "^4.5.4"
+  }
+}
