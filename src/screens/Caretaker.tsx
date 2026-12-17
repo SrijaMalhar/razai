@@ -3,7 +3,8 @@ import type { Incoming, Item, Need, Shelter } from '@razai/core/types';
 import { useAction, useLive } from '../api/useLive';
 import { TelegramLink } from '../components/TelegramLink';
 import { newRequestId } from '../api/session';
-import { ITEMS, ITEM_LABEL, ago, qtyLabel } from '../lib/format';
+import { ITEMS, ago } from '../lib/format';
+import { agoHi, useLang } from '../lib/i18n';
 
 interface IncomingView {
   shelter?: Shelter;
@@ -20,6 +21,8 @@ function NeedRow({ item, need, onSave, onConfirm, busy }: {
   onConfirm: () => void;
   busy: boolean;
 }) {
+  const { t, item: itemName } = useLang();
+  const name = itemName(item);
   const [value, setValue] = useState(need?.requested ?? 0);
   useEffect(() => setValue(need?.requested ?? 0), [need?.requested]);
   const stale = need && need.requested > 0 && (Date.now() - Date.parse(need.confirmedAt)) / 3_600_000 > RECONFIRM_HOURS;
@@ -28,22 +31,27 @@ function NeedRow({ item, need, onSave, onConfirm, busy }: {
     <div className={`need ${stale ? 'stale' : ''}`}>
       <div className="spread">
         <div>
-          <div className="need-title" style={{ fontWeight: 700 }}>{ITEM_LABEL[item]}</div>
+          <div className="need-title" style={{ fontWeight: 700 }}>{name}</div>
           <div className="faint">
-            {need ? `${need.received} received · ${need.pledged} on the way · confirmed ${ago(need.confirmedAt)}` : 'Not asked for yet'}
+            {need
+              ? t(
+                  `${need.received} received · ${need.pledged} on the way · confirmed ${ago(need.confirmedAt)}`,
+                  `${need.received} मिले · ${need.pledged} रास्ते में · ${agoHi(need.confirmedAt)} पक्का किया`,
+                )
+              : t('Not asked for yet', 'अभी माँगा नहीं')}
           </div>
         </div>
         <div className="stepper">
-          <button type="button" aria-label={`Fewer ${ITEM_LABEL[item]}`} onClick={() => setValue(Math.max(0, value - 5))}>−</button>
-          <input aria-label={`${ITEM_LABEL[item]} needed`} inputMode="numeric" value={value} onChange={(e) => setValue(Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))} />
-          <button type="button" aria-label={`More ${ITEM_LABEL[item]}`} onClick={() => setValue(value + 5)}>+</button>
+          <button type="button" aria-label={t(`Fewer ${name}`, `${name} कम करें`)} onClick={() => setValue(Math.max(0, value - 5))}>−</button>
+          <input aria-label={t(`${name} needed`, `${name} चाहिए`)} inputMode="numeric" value={value} onChange={(e) => setValue(Math.max(0, Number(e.target.value.replace(/\D/g, '')) || 0))} />
+          <button type="button" aria-label={t(`More ${name}`, `${name} बढ़ाएँ`)} onClick={() => setValue(value + 5)}>+</button>
         </div>
       </div>
       <div className="row" style={{ marginTop: 10 }}>
-        {changed && <button className="btn small" disabled={busy} onClick={() => onSave(value)}>Save: need {value} in total</button>}
+        {changed && <button className="btn small" disabled={busy} onClick={() => onSave(value)}>{t(`Save: need ${value} in total`, `सेव करें: कुल ${value} चाहिए`)}</button>}
         {!changed && need && need.requested > 0 && (
           <button className={`btn small ${stale ? 'warm' : 'ghost'}`} disabled={busy} onClick={onConfirm}>
-            {stale ? `Still need ${Math.max(0, need.remaining)}? Yes` : 'Still accurate'}
+            {stale ? t(`Still need ${Math.max(0, need.remaining)}? Yes`, `अब भी ${Math.max(0, need.remaining)} चाहिए? हाँ`) : t('Still accurate', 'अब भी सही है')}
           </button>
         )}
       </div>
@@ -52,18 +60,30 @@ function NeedRow({ item, need, onSave, onConfirm, busy }: {
 }
 
 export function Caretaker() {
+  const { t, qty, item: itemName, message } = useLang();
   const { data, error, loading, reload } = useLive<IncomingView>('incoming');
   const { run, busy, error: actionError } = useAction();
   const [flash, setFlash] = useState<string>();
 
-  if (loading && !data) return <div className="empty">Loading your shelter…</div>;
-  if (error && !data) return <div className="phone"><div className="error">{error.message}</div></div>;
-  if (!data?.shelter) return <div className="phone"><div className="error">Your account isn't linked to a shelter yet. Ask the coordinator.</div></div>;
+  if (loading && !data) return <div className="empty">{t('Loading your shelter…', 'आपका शेल्टर खुल रहा है…')}</div>;
+  if (error && !data) return <div className="phone"><div className="error">{message(error.message)}</div></div>;
+  if (!data?.shelter)
+    return (
+      <div className="phone">
+        <div className="error">{t("Your account isn't linked to a shelter yet. Ask the coordinator.", 'आपका अकाउंट अभी किसी शेल्टर से नहीं जुड़ा है। कोऑर्डिनेटर से पूछें।')}</div>
+      </div>
+    );
   const s = data.shelter;
 
   const save = async (item: Item, requested: number) => {
     const res = await run('save', 'setNeed', { item, requested, requestId: newRequestId() });
-    if (res) setFlash(`Saved. Volunteers now see ${requested} ${ITEM_LABEL[item].toLowerCase()} in total for ${s.name}.`);
+    if (res)
+      setFlash(
+        t(
+          `Saved. Volunteers now see ${requested} ${itemName(item).toLowerCase()} in total for ${s.name}.`,
+          `सेव हो गया। वॉलंटियर अब ${s.name} के लिए कुल ${requested} ${itemName(item)} देखेंगे।`,
+        ),
+      );
     await reload();
   };
 
@@ -71,26 +91,34 @@ export function Caretaker() {
     <div className="phone stack-lg">
       <div>
         <h1>{s.name}</h1>
-        <div className="faint">{s.occupancy} staying tonight · {s.capacity} places {s.seeded && <span className="pill demo">Demo data</span>}</div>
+        <div className="faint">
+          {t(`${s.occupancy} staying tonight · ${s.capacity} places`, `आज रात ${s.occupancy} लोग · ${s.capacity} जगहें`)}{' '}
+          {s.seeded && <span className="pill demo">{t('Demo data', 'डेमो डेटा')}</span>}
+        </div>
       </div>
       {flash && <div className="notice" role="status">{flash}</div>}
-      {actionError && <div className="error" role="alert">{actionError.message}</div>}
+      {actionError && <div className="error" role="alert">{message(actionError.message)}</div>}
 
       <div>
-        <div className="section-title">Coming to you</div>
-        {!data.incoming.length && <div className="card empty">Nothing on the way yet.</div>}
+        <div className="section-title">{t('Coming to you', 'आपके पास आ रहा है')}</div>
+        {!data.incoming.length && <div className="card empty">{t('Nothing on the way yet.', 'अभी कुछ रास्ते में नहीं है।')}</div>}
         {data.incoming.map((i) => (
           <div key={i.bundleId} className="card" style={{ marginBottom: 10 }}>
             <div className="spread">
               <div>
-                <div style={{ fontWeight: 700 }}>{qtyLabel(i.item, i.qty)}</div>
+                <div style={{ fontWeight: 700 }}>{qty(i.item, i.qty)}</div>
                 <div className="faint">
-                  {i.volunteerName} · {i.state === 'RESERVED' ? 'picking up' : i.state === 'IN_TRANSIT' ? 'on the way' : 'handed over, please confirm'}
+                  {i.volunteerName} ·{' '}
+                  {i.state === 'RESERVED'
+                    ? t('picking up', 'उठा रहे हैं')
+                    : i.state === 'IN_TRANSIT'
+                      ? t('on the way', 'रास्ते में')
+                      : t('handed over, please confirm', 'सौंप दिया, कृपया पक्का करें')}
                 </div>
               </div>
               {i.state !== 'HANDED_OVER' && (
                 <div style={{ textAlign: 'right' }}>
-                  <div className="faint">Read this code out at handover</div>
+                  <div className="faint">{t('Read this code out at handover', 'सौंपते समय यह कोड बताएँ')}</div>
                   <div className="code-big">{i.code}</div>
                 </div>
               )}
@@ -102,11 +130,11 @@ export function Caretaker() {
                 disabled={!!busy}
                 onClick={async () => {
                   const res = await run(`confirm-${i.bundleId}`, 'confirmReceived', { bundleId: i.bundleId, requestId: newRequestId() });
-                  if (res) setFlash(`Thank you. ${qtyLabel(i.item, i.qty)} recorded as received.`);
+                  if (res) setFlash(t(`Thank you. ${qty(i.item, i.qty)} recorded as received.`, `धन्यवाद। ${qty(i.item, i.qty)} मिलना दर्ज हो गया।`));
                   await reload();
                 }}
               >
-                We received {qtyLabel(i.item, i.qty)}
+                {t(`We received ${qty(i.item, i.qty)}`, `मिलना पक्का करें: ${qty(i.item, i.qty)}`)}
               </button>
             )}
           </div>
@@ -114,7 +142,7 @@ export function Caretaker() {
       </div>
 
       <div>
-        <div className="section-title">What you need tonight</div>
+        <div className="section-title">{t('What you need tonight', 'आज रात आपको क्या चाहिए')}</div>
         {ITEMS.map((item) => (
           <NeedRow
             key={item}
@@ -124,7 +152,7 @@ export function Caretaker() {
             onSave={(v) => void save(item, v)}
             onConfirm={async () => {
               await run('reconfirm', 'reconfirmNeed', { item });
-              setFlash('Thanks. Marked as still accurate.');
+              setFlash(t('Thanks. Marked as still accurate.', 'धन्यवाद। अब भी सही के रूप में दर्ज किया।'));
               await reload();
             }}
           />
