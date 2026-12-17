@@ -5,27 +5,43 @@ import { RolePicker } from './screens/RolePicker';
 import { Coordinator } from './screens/Coordinator';
 import { Volunteer } from './screens/Volunteer';
 import { Caretaker } from './screens/Caretaker';
+import { LangContext, saveLang, storedLang, type Lang } from './lib/i18n';
 
 /** Header plus the screen for the signed-in role. Shared by local mode and the AWS build. */
 export function Shell(props: { me?: Me; transport: Transport; signOut: () => void; signOutLabel: string; children?: ReactNode }) {
   const { me, transport, signOut } = props;
+  const [lang, setLangState] = useState<Lang>(storedLang);
+  const setLang = (l: Lang) => {
+    saveLang(l);
+    setLangState(l);
+  };
+  // Volunteers and caretakers can read their screen in Hindi; the coordinator screen is English.
+  const hi = lang === 'hi' && me?.role !== 'coordinator';
+  const signOutLabel = hi ? ({ Switch: 'बदलें', 'Sign out': 'साइन आउट' } as Record<string, string>)[props.signOutLabel] ?? props.signOutLabel : props.signOutLabel;
   return (
     <SessionContext.Provider value={{ me, transport, signOut }}>
-      <header className="topbar">
-        <div className="brand">
-          <img src="/razai.svg" alt="" />
-          Razai <small>winter relief, delivered and verified</small>
-        </div>
-        <span className={`mode ${transport.mode}`}>{transport.mode === 'aws' ? 'Live on AWS' : 'Local mode'}</span>
-        {me && (
-          <div className="who">
-            <span>{me.name}</span>
-            <button className="btn quiet" onClick={signOut}>{props.signOutLabel}</button>
+      <LangContext.Provider value={{ lang: hi ? 'hi' : 'en', setLang }}>
+        <header className="topbar">
+          <div className="brand">
+            <img src="/razai.svg" alt="" />
+            Razai <small>{hi ? 'सर्दी की राहत, पहुँचाई और पक्की' : 'winter relief, delivered and verified'}</small>
           </div>
-        )}
-      </header>
-      {props.children ??
-        (me?.role === 'coordinator' ? <Coordinator /> : me?.role === 'volunteer' ? <Volunteer /> : me?.role === 'caretaker' ? <Caretaker /> : null)}
+          <span className={`mode ${transport.mode}`}>{transport.mode === 'aws' ? 'Live on AWS' : 'Local mode'}</span>
+          {me && (
+            <div className="who">
+              {me.role !== 'coordinator' && (
+                <button className="btn quiet lang" lang={hi ? 'en' : 'hi'} aria-label={hi ? 'Switch to English' : 'हिंदी में देखें'} onClick={() => setLang(hi ? 'en' : 'hi')}>
+                  {hi ? 'EN' : 'हिं'}
+                </button>
+              )}
+              <span>{me.name}</span>
+              <button className="btn quiet" onClick={signOut}>{signOutLabel}</button>
+            </div>
+          )}
+        </header>
+        {props.children ??
+          (me?.role === 'coordinator' ? <Coordinator /> : me?.role === 'volunteer' ? <Volunteer /> : me?.role === 'caretaker' ? <Caretaker /> : null)}
+      </LangContext.Provider>
     </SessionContext.Provider>
   );
 }
