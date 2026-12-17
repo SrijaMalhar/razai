@@ -12,6 +12,11 @@ export const K = {
   totals: (driveId: string) => ({ PK: `DRIVE#${driveId}`, SK: 'TOTALS' }),
   idem: (key: string) => ({ PK: `IDEM#${key}`, SK: 'IDEM' }),
   user: (userId: string) => ({ PK: `USER#${userId}`, SK: 'PROFILE' }),
+  /** One-time code a caretaker sends to the Telegram bot to link their chat. */
+  linkCode: (code: string) => ({ PK: `LINK#${code}`, SK: 'LINK' }),
+  telegram: (chatId: string) => ({ PK: `TG#${chatId}`, SK: 'LINK' }),
+  /** A need change heard in a voice note, waiting for the caretaker's tap. */
+  pendingVoice: (id: string) => ({ PK: `VOICE#${id}`, SK: 'PENDING' }),
   driveIndex: (driveId: string, sk: string) => ({ GSI1PK: `DRIVE#${driveId}`, GSI1SK: sk }),
   feedIndex: (driveId: string, sk: string) => ({ GSI1PK: `FEED#${driveId}`, GSI1SK: sk }),
 };
