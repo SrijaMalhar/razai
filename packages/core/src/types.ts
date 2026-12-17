@@ -98,3 +98,82 @@ export interface Bundle {
   seeded: boolean;
 }
 
+export type EventType =
+  | 'BUNDLE_LOGGED'
+  | 'CLAIMED'
+  | 'HOLD_EXPIRED'
+  | 'RELEASED'
+  | 'PICKED_UP'
+  | 'HANDED_OVER'
+  | 'VERIFIED'
+  | 'NEED_SET'
+  | 'NEED_RECONFIRMED'
+  | 'REDIRECT_SUGGESTED'
+  | 'REDIRECT_ACCEPTED'
+  | 'REDIRECT_DECLINED';
+
+export interface LedgerEvent {
+  id: string;
+  driveId: string;
+  type: EventType;
+  at: string;
+  actor: string;
+  bundleId?: string;
+  shelterId?: string;
+  item?: Item;
+  qty?: number;
+  detail?: string;
+}
+
+export interface Incoming {
+  shelterId: string;
+  bundleId: string;
+  item: Item;
+  qty: number;
+  volunteerId: string;
+  volunteerName: string;
+  /** Plain one-time code, readable only by this shelter's caretaker. */
+  code: string;
+  state: BundleState;
+  createdAt: string;
+}
+
+export interface RedirectSuggestion {
+  volunteerId: string;
+  bundleId: string;
+  fromShelterId: string;
+  toShelterId: string;
+  reason: string;
+  extraKm: number;
+  createdAt: string;
+  status: 'OPEN' | 'ACCEPTED' | 'DECLINED';
+}
+
+export interface DriveTotals {
+  driveId: string;
+  /** Items logged at intake, by item. Written only by intake, so it is an independent check on bundle states. */
+  donated: Partial<Record<Item, number>>;
+}
+
+export interface Snapshot {
+  driveId: string;
+  shelters: Shelter[];
+  needs: Need[];
+  points: CollectionPoint[];
+  volunteers: Volunteer[];
+  bundles: Bundle[];
+  suggestions: RedirectSuggestion[];
+  totals: DriveTotals;
+  takenAt: string;
+}
+
+export type Role = 'coordinator' | 'volunteer' | 'caretaker';
+
+/** Who a signed-in account is in this drive. Stored by the coordinator; never set by the user themselves. */
+export interface Profile {
+  userId: string;
+  role: Role;
+  name: string;
+  /** Caretakers only: the one shelter they speak for. */
+  shelterId?: string;
+}
