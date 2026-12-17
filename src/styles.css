@@ -350,3 +350,12 @@ label.field input, label.field select {
 .sync-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .sync-list li + li { border-top: 1px solid var(--line); padding-top: 8px; }
 .sync-list .pill { flex-shrink: 0; }
+
+/* ---------- language toggle */
+.topbar .btn.lang { min-width: 40px; padding-left: 8px; padding-right: 8px; }
+.topbar .who .btn, .notice .btn { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 640px) {
+  .topbar .brand, .topbar .mode { flex-shrink: 0; }
+  .topbar .who { flex: 1 1 0; min-width: 0; justify-content: flex-end; gap: 6px; }
+  .topbar .who span { flex: 0 1 auto; min-width: 0; max-width: 120px; }
+}
