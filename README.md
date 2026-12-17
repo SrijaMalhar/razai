@@ -46,3 +46,67 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
 and runs unchanged in Lambda, in tests, and in local mode.
 
+## Run it locally
+
+Needs Node.js 22 and Java 17+ (for DynamoDB Local).
+
+```bash
+npm install
+# DynamoDB Local: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html
+java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -port 8000
+
+npm run dev:api     # local API on :8787, seeds a demo drive
+npm run dev         # web app on :5173
+```
+
+Open three tabs and pick a coordinator, a volunteer and a caretaker. Local mode shows a **Local mode** badge;
+it never claims to be AWS. `npm run seed` resets the demo drive.
+
+## Deploy to AWS
+
+**Option A: Amplify Hosting (gives a public URL, redeploys on every push).**
+In the AWS console, open Amplify in ap-south-1, choose *Deploy an app*, connect this GitHub repository and
+the `main` branch. [`amplify.yml`](amplify.yml) builds the backend and the web app.
+
+**Option B: a personal sandbox from your laptop.**
+
+```bash
+npx ampx sandbox     # uses your AWS profile; writes amplify_outputs.json
+npm run dev          # the web app now talks to AWS and shows "Live on AWS"
+```
+
+Then create the demo drive and demo accounts:
+
+```bash
+npx ampx generate outputs --app-id <app id> --branch main   # Option A only: fetch amplify_outputs.json
+npm run seed:cloud                                          # add -- --reset to start the drive over
+```
+
+Passwords for the demo accounts are written to `.demo-accounts.local.json`, which git ignores.
+
+## Tests
+
+```bash
+npm test
+```
+
+23 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, and redirect suggestions.
+
+## What is real and what is demo
+
+- Shelters, needs and bundles in the demo drive are made up and marked **Demo data** in the app.
+  They are not reports from real shelters.
+- "Seeded forecast" next to the weather means the local run used fixed lows instead of Open-Meteo.
+- No NGO partnership, delivery count or impact figure in this repository is real unless it says where it came from.
+
+## Limitations
+
+- One drive at a time. Multi-city drives would need a drive picker.
+- Routing is one pickup and one drop per run; no multi-stop planning.
+- SMS is not used: sending SMS in India needs DLT registration. Receipts go by email.
+- SNS asks each donor to confirm their email once before receipts arrive.
+
+## License
+
+MIT
