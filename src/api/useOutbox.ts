@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { OfflineQueue, localStore, type QueuedAction } from './offline';
+import { OfflineQueue, localStore, type FlushResult, type QueuedAction } from './offline';
 import { useSession } from './session';
 
 const RETRY_EVERY_MS = 15_000;
 
 /** The volunteer's outbox: kept in this browser, flushed when the connection comes back. */
-export function useOutbox(onSynced?: () => void) {
+export function useOutbox(onSynced?: (r: FlushResult) => void) {
   const { transport, me } = useSession();
   const queue = useMemo(
     () => new OfflineQueue(localStore(`razai.outbox.${transport.mode}.${me?.userId ?? 'anon'}`), (op, input) => transport.call(op, input)),
@@ -22,7 +22,7 @@ export function useOutbox(onSynced?: () => void) {
     const flush = async () => {
       if (!queue.pending().length) return;
       const r = await queue.flush();
-      if (r.synced || r.conflicts) synced.current?.();
+      if (r.synced || r.conflicts) synced.current?.(r);
     };
     const up = () => {
       setOnline(true);
@@ -47,7 +47,7 @@ export function useOutbox(onSynced?: () => void) {
     online,
     sync: async () => {
       const r = await queue.flush();
-      if (r.synced || r.conflicts) synced.current?.();
+      if (r.synced || r.conflicts) synced.current?.(r);
     },
   };
 }

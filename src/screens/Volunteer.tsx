@@ -3,6 +3,9 @@ import type { Bundle, CollectionPoint, RedirectSuggestion, Shelter } from '@raza
 import type { RunOption } from '@razai/core/priority';
 import { useAction, useLive } from '../api/useLive';
 import { newRequestId } from '../api/session';
+import { useOutbox } from '../api/useOutbox';
+import { QUEUEABLE } from '../api/offline';
+import { SyncStatus } from '../components/SyncStatus';
 import { Countdown } from '../components/Countdown';
 import { Scanner, canScan } from '../components/Scanner';
 import { qtyLabel } from '../lib/format';
@@ -38,11 +41,31 @@ export function Volunteer() {
   const [label, setLabel] = useState('');
   const [code, setCode] = useState('');
   const [scanning, setScanning] = useState(false);
+  const outbox = useOutbox((r) => {
+    void reload();
+    if (r.synced) setFlash(r.synced === 1 ? 'Back online. Your saved step went through.' : `Back online. ${r.synced} saved steps went through.`);
+    else if (r.conflicts) setFlash(undefined);
+  });
+  const offline = !outbox.online || error?.code === 'OFFLINE';
 
   const act = useCallback(
-    async (key: string, op: string, input: Record<string, unknown>, success?: string) => {
+    async (key: string, op: string, input: Record<string, unknown>, success?: string, saved?: { label: string; flash: string }) => {
       clearError();
-      const res = await run(key, op, { ...input, requestId: intent.get(key) });
+      const payload = { ...input, requestId: intent.get(key) };
+      // Pickup, code and hand-over can wait for signal; the same request id goes with them.
+      const keep = () => {
+        outbox.queue.add(op, payload, saved!.label);
+        intent.done(key);
+        setFlash(saved!.flash);
+        setLabel('');
+        setCode('');
+        return 'saved' as const;
+      };
+      const canKeep = !!saved && QUEUEABLE.has(op);
+      if (canKeep && !navigator.onLine) return keep();
+      let noSignal = false;
+      const res = await run(key, op, payload, { handle: (e) => (noSignal = canKeep && e.code === 'OFFLINE') });
+      if (noSignal) return keep();
       if (res !== undefined) {
         intent.done(key);
         if (success) setFlash(success);
@@ -55,7 +78,7 @@ export function Volunteer() {
       await reload();
       return res;
     },
-    [run, intent, reload, clearError],
+    [run, intent, reload, clearError, outbox.queue],
   );
 
   if (loading && !data) return <div className="empty">Finding the best run for you…</div>;
@@ -64,6 +87,9 @@ export function Volunteer() {
   const shelterName = (id?: string) => data.shelters.find((s) => s.id === id)?.name ?? id;
   const pointName = (id?: string) => data.points.find((p) => p.id === id)?.name ?? id;
   const a = data.active;
+  const waiting = (op: string) => !!a && outbox.items.some((i) => i.status === 'pending' && i.op === op && i.input.bundleId === a.id);
+  const pickedUpHere = !!a && a.state === 'RESERVED' && waiting('pickup');
+  const deliveredHere = waiting('verify') || waiting('handOver');
 
   return (
     <div className="phone stack-lg">
@@ -74,6 +100,12 @@ export function Volunteer() {
         </div>
       )}
       {actionError && <div className="error" role="alert">{actionError.message}</div>}
+      {offline && (
+        <div className="notice offline" role="status">
+          You're offline. This is what the phone last knew. Pickups and deliveries are saved here and sync on their own.
+        </div>
+      )}
+      <SyncStatus items={outbox.items} online={!offline} onDismiss={(id) => outbox.queue.dismiss(id)} onRetry={() => void outbox.sync()} />
 
       {data.redirects.map((r) => (
         <div key={r.bundleId} className="redirect">
@@ -92,7 +124,7 @@ export function Volunteer() {
         </div>
       ))}
 
-      {a && a.state === 'RESERVED' && (
+      {a && a.state === 'RESERVED' && !pickedUpHere && (
         <div className="run">
           <div className="head">
             <div className="label">Your run · pick up within</div>
@@ -112,13 +144,13 @@ export function Volunteer() {
                 onClose={() => setScanning(false)}
                 onResult={(text) => {
                   setScanning(false);
-                  void act('pickup', 'pickup', { bundleId: a.id, scannedId: text }, 'Picked up. Ride safe.');
+                  void act('pickup', 'pickup', { bundleId: a.id, scannedId: text }, 'Picked up. Ride safe.', { label: `Picked up ${a.id}`, flash: 'No signal. Pickup saved on this phone and it will sync on its own. Ride safe.' });
                 }}
               />
             ) : (
               <>
                 {canScan() && <button className="btn big" onClick={() => setScanning(true)}>Scan the bundle's QR label</button>}
-                <form className="row" onSubmit={(e) => { e.preventDefault(); void act('pickup', 'pickup', { bundleId: a.id, scannedId: label }, 'Picked up. Ride safe.'); }}>
+                <form className="row" onSubmit={(e) => { e.preventDefault(); void act('pickup', 'pickup', { bundleId: a.id, scannedId: label }, 'Picked up. Ride safe.', { label: `Picked up ${a.id}`, flash: 'No signal. Pickup saved on this phone and it will sync on its own. Ride safe.' }); }}>
                   <input className="grow" style={{ minHeight: 44, minWidth: 0, borderRadius: 10, border: '1px solid var(--line)', padding: '0 10px' }} placeholder="Or type the label on the bundle" value={label} onChange={(e) => setLabel(e.target.value)} />
                   <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!label || busy === 'pickup'}>Picked up</button>
                 </form>
@@ -129,21 +161,30 @@ export function Volunteer() {
         </div>
       )}
 
-      {a && a.state === 'IN_TRANSIT' && (
+      {a && (a.state === 'IN_TRANSIT' || pickedUpHere) && !deliveredHere && (
         <div className="run">
           <div className="head">
-            <div className="label">On the way to</div>
+            <div className="label">On the way to {pickedUpHere && <span className="pill medium">Pickup not synced yet</span>}</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{shelterName(a.shelterId)}</div>
             <div style={{ color: '#d6dfeb' }}>{qtyLabel(a.item, a.qty)} · bundle {a.id}</div>
           </div>
-          <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, `Delivered and verified: ${qtyLabel(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`); }}>
+          <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, `Delivered and verified: ${qtyLabel(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`, { label: `Delivered ${a.id} to ${shelterName(a.shelterId)}`, flash: 'No signal. The code is saved on this phone and gets checked when it syncs.' }); }}>
             <label className="muted" htmlFor="code">Ask the caretaker for the 4-digit code on their screen</label>
             <input id="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="····" />
             <button className="btn big warm" disabled={code.length !== 4 || busy === 'verify'}>{busy === 'verify' ? 'Checking…' : 'Confirm delivery'}</button>
-            <button type="button" className="btn ghost" disabled={!!busy} onClick={() => act('handover', 'handOver', { bundleId: a.id }, "Handed over. It counts once the caretaker confirms.")}>
+            <button type="button" className="btn ghost" disabled={!!busy} onClick={() => act('handover', 'handOver', { bundleId: a.id }, "Handed over. It counts once the caretaker confirms.", { label: `Handed over ${a.id} at ${shelterName(a.shelterId)}`, flash: 'No signal. Hand-over saved on this phone and it will sync on its own.' })}>
               Caretaker busy? Hand over, they confirm later
             </button>
           </form>
+        </div>
+      )}
+
+      {a && deliveredHere && (
+        <div className="card col" style={{ gap: 6 }}>
+          <b>Delivery saved on this phone</b>
+          <span className="muted">
+            {qtyLabel(a.item, a.qty)} at {shelterName(a.shelterId)}. It counts once it syncs and the server accepts it.
+          </span>
         </div>
       )}
 
@@ -157,6 +198,9 @@ export function Volunteer() {
               </button>
             )}
           </div>
+          {offline && data.options.length > 0 && (
+            <p className="muted" style={{ margin: 0 }}>Claiming needs a connection, so two people can never be promised the same bundle.</p>
+          )}
           {!data.options.length && <div className="card empty">No runs right now. Every shelter's need is covered or no matching bundles are left.</div>}
           {data.options.map((o, i) => (
             <div key={`${o.bundleId}${o.shelterId}`} className="run">
@@ -182,10 +226,10 @@ export function Volunteer() {
                 <ul className="reasons">{o.priority.reasons.slice(0, 3).map((r) => <li key={r}>{r}</li>)}</ul>
                 <button
                   className={`btn big ${i === 0 ? 'warm' : ''}`}
-                  disabled={!!busy}
+                  disabled={!!busy || offline}
                   onClick={() => act(`claim-${o.bundleId}`, 'claim', { bundleId: o.bundleId, shelterId: o.shelterId }, `It's yours for 20 minutes. Head to ${pointName(o.pointId)}.`)}
                 >
-                  {busy === `claim-${o.bundleId}` ? 'Claiming…' : 'Claim this run'}
+                  {offline ? 'Needs a connection' : busy === `claim-${o.bundleId}` ? 'Claiming…' : 'Claim this run'}
                 </button>
               </div>
             </div>
