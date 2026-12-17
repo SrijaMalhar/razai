@@ -38,6 +38,10 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
   code or a hand-over. The phone keeps each step with the request id it was first tried with and sends it when
   the connection returns; the ledger recognises a repeated request id, so nothing is applied twice. Claims are
   the exception: a bundle is only promised once the server says so, so the Claim button waits for signal.
+  Razai can be added to the home screen and opens with no signal at all: a service worker keeps the app's own
+  files, and each volunteer and caretaker screen keeps the last thing it loaded, shown with its time
+  ("Last updated 9:42 pm"). A caretaker can still read out delivery codes. Sign-in tokens last 8 hours so a
+  long stretch offline doesn't end at the sign-in form.
 - **Proof under pressure.** The coordinator's *Rush test* makes 50 test volunteers claim at once against the
   live table and reports double-bookings (always 0), over-promised shelters (0) and whether the stock balanced.
   It only runs on demo data and gives every test hold back.
@@ -72,6 +76,7 @@ and runs unchanged in Lambda, in tests, and in local mode.
 | [`packages/core`](packages/core) | The ledger, priority, redirects, voice parsing, rush test and group chat model, with their tests |
 | [`amplify/`](amplify/) | The AWS backend: auth, data schema, the five Lambda functions, and `backend.ts` for everything else |
 | [`src/`](src/) | The React web app: coordinator, volunteer and caretaker screens |
+| [`pwa/sw.js`](pwa/sw.js) | The service worker that lets the app open with no signal (its file list is filled in by `vite.config.ts`) |
 | [`packages/local`](packages/local) | A small HTTP server that runs the same core against DynamoDB Local, for development |
 | [`scripts/`](scripts/) | Cloud seeding, Telegram setup, and the voice flow end-to-end check |
 
@@ -150,7 +155,7 @@ npm test
 
 37 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
 12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test and the
-Hindi keyword parser. `npm test` also runs 13 web tests for the volunteer's offline outbox and the Hindi
+Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
 screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
 
 ## What is real and what is demo
@@ -168,6 +173,8 @@ screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegr
 - Routing is one pickup and one drop per run; no multi-stop planning.
 - SMS is not used: sending SMS in India needs DLT registration. Receipts go by email.
 - SNS asks each donor to confirm their email once before receipts arrive.
+- A screen opened offline shows what the phone last saw. It can be out of date (it says how old), and
+  anything tapped there is checked by the server when the signal returns.
 - An offline pickup is judged when it syncs. If the 20-minute hold ran out in between, the volunteer sees it as
   needing attention and the coordinator sorts it out.
 
