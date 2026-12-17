@@ -42,6 +42,8 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 
 ## Built on AWS
 
+![How Razai runs on AWS: web app through AppSync to Lambda and DynamoDB, holds timed by EventBridge Scheduler, live updates from the table stream, and a Telegram voice-note lane through Transcribe and Bedrock](docs/architecture.svg)
+
 | Piece | Service |
 | --- | --- |
 | Sign-in, roles (coordinator, volunteer, caretaker) | Amazon Cognito |
