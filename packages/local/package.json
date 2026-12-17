@@ -1,0 +1,23 @@
+{
+  "name": "@razai/local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "seed": "tsx src/seed-cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-dynamodb-streams": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "@aws-sdk/util-dynamodb": "^3.996.11",
+    "@razai/core": "*"
+  }
+}
