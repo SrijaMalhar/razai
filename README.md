@@ -32,6 +32,10 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
   Amazon Transcribe, read by a Strands agent on Amazon Bedrock (Nova 2 Lite), and turned into
   "कंबल (Blankets): 40 → 60 · Yes / No". Nothing changes until the caretaker taps Yes. If the model is
   unavailable, a keyword parser takes over and says so.
+- **Works on a weak signal.** A volunteer who loses signal can still record the pickup scan, the shelter's
+  code or a hand-over. The phone keeps each step with the request id it was first tried with and sends it when
+  the connection returns; the ledger recognises a repeated request id, so nothing is applied twice. Claims are
+  the exception: a bundle is only promised once the server says so, so the Claim button waits for signal.
 - **Proof under pressure.** The coordinator's *Rush test* makes 50 test volunteers claim at once against the
   live table and reports double-bookings (always 0), over-promised shelters (0) and whether the stock balanced.
   It only runs on demo data and gives every test hold back.
@@ -123,7 +127,8 @@ npm test
 
 37 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
 12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test and the
-Hindi keyword parser. `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
+Hindi keyword parser. `npm test` also runs 8 tests for the volunteer's offline outbox (on their own:
+`npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
 
 ## What is real and what is demo
 
@@ -140,6 +145,8 @@ Hindi keyword parser. `npm run test:voice` runs the Telegram voice flow end to e
 - Routing is one pickup and one drop per run; no multi-stop planning.
 - SMS is not used: sending SMS in India needs DLT registration. Receipts go by email.
 - SNS asks each donor to confirm their email once before receipts arrive.
+- An offline pickup is judged when it syncs. If the 20-minute hold ran out in between, the volunteer sees it as
+  needing attention and the coordinator sorts it out.
 
 ## License
 
