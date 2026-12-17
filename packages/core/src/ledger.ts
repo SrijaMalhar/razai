@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   DynamoDBDocumentClient,
+  DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
@@ -30,6 +31,7 @@ import type {
   Volunteer,
 } from './types.js';
 import { ITEMS } from './types.js';
+import type { NeedChange } from './voice.js';
 
 type TxItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 
@@ -37,6 +39,16 @@ type TxItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 export interface HoldScheduler {
   scheduleHoldExpiry(bundleId: string, at: string): Promise<void>;
   cancelHoldExpiry(bundleId: string): Promise<void>;
+}
+
+export interface PendingVoice {
+  id: string;
+  chatId: string;
+  userId: string;
+  shelterId: string;
+  changes: NeedChange[];
+  transcript: string;
+  source: 'model' | 'keywords';
 }
 
 export interface LedgerOptions {
@@ -166,7 +178,7 @@ export class Ledger {
    * or received). Optimistic locking on `version` means two caretakers editing at once can't overwrite each other.
    * Returns the need; a negative `remaining` means bundles already pledged now exceed the need.
    */
-  async setNeed(args: { shelterId: string; item: Item; requested: number; actor: string; requestId?: string }): Promise<Need> {
+  async setNeed(args: { shelterId: string; item: Item; requested: number; actor: string; requestId?: string; via?: string }): Promise<Need> {
     const { shelterId, item, requested, actor } = args;
     if (!Number.isInteger(requested) || requested < 0 || requested > 5000) {
       throw new RazaiError('INVALID_INPUT', 'Requested quantity must be a whole number from 0 to 5000');
@@ -203,7 +215,7 @@ export class Ledger {
               },
               onConditionFail: 'STALE_WRITE',
             },
-            this.eventPart({ type: 'NEED_SET', actor, shelterId, item, qty: requested, detail: `was ${existing?.requested ?? 0}` }),
+            this.eventPart({ type: 'NEED_SET', actor, shelterId, item, qty: requested, detail: `was ${existing?.requested ?? 0}${args.via ? `, ${args.via}` : ''}` }),
           ],
           args.requestId ? { key: `setNeed:${args.requestId}`, result: need } : undefined,
         );
@@ -1042,6 +1054,71 @@ export class Ledger {
       }),
     );
     return (res.Items ?? []).map((i) => strip<Incoming>(i));
+  }
+
+  // ---------------------------------------------------------------- Telegram link and voice notes
+
+  /** A 6-character code, valid 15 minutes, that links one Telegram chat to this caretaker. */
+  async createLinkCode(userId: string): Promise<{ code: string; expiresAt: string }> {
+    const code = shortId('L').slice(2) + shortId('L').slice(2, 4);
+    const expires = this.nowFn().getTime() + 15 * 60_000;
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...K.linkCode(code), kind: 'link', userId, ttl: Math.floor(expires / 1000), expiresAt: new Date(expires).toISOString() },
+      }),
+    );
+    return { code, expiresAt: new Date(expires).toISOString() };
+  }
+
+  /** Use a link code once. Returns the linked profile, or undefined if the code is wrong or used. */
+  async redeemLinkCode(code: string, chatId: string): Promise<Profile | undefined> {
+    const key = K.linkCode(code.trim().toUpperCase());
+    const link = await this.get<{ userId: string; expiresAt: string }>(key);
+    if (!link || link.expiresAt < this.now()) return undefined;
+    try {
+      await this.doc.send(new DeleteCommand({ TableName: this.table, Key: key, ConditionExpression: 'attribute_exists(PK)' }));
+    } catch (e) {
+      if (isConditionalFail(e)) return undefined;
+      throw e;
+    }
+    const profile = await this.getProfile(link.userId);
+    if (!profile) return undefined;
+    await this.doc.send(new PutCommand({ TableName: this.table, Item: { ...K.telegram(chatId), kind: 'telegram', userId: link.userId, linkedAt: this.now() } }));
+    return profile;
+  }
+
+  async profileForChat(chatId: string): Promise<Profile | undefined> {
+    const link = await this.get<{ userId: string }>(K.telegram(chatId));
+    return link ? this.getProfile(link.userId) : undefined;
+  }
+
+  async savePendingVoice(p: PendingVoice): Promise<void> {
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...K.pendingVoice(p.id), kind: 'pendingVoice', ...p, ttl: Math.floor(this.nowFn().getTime() / 1000) + 30 * 60 },
+      }),
+    );
+  }
+
+  /** Take a pending change exactly once (a double tap on Confirm applies it once). */
+  async takePendingVoice(id: string, chatId: string): Promise<PendingVoice | undefined> {
+    try {
+      const out = await this.doc.send(
+        new DeleteCommand({
+          TableName: this.table,
+          Key: K.pendingVoice(id),
+          ConditionExpression: 'attribute_exists(PK) AND chatId = :c',
+          ExpressionAttributeValues: { ':c': chatId },
+          ReturnValues: 'ALL_OLD',
+        }),
+      );
+      return out.Attributes as PendingVoice | undefined;
+    } catch (e) {
+      if (isConditionalFail(e)) return undefined;
+      throw e;
+    }
   }
 
   async shelterName(id: string): Promise<string | undefined> {
