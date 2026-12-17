@@ -481,6 +481,82 @@ export class Ledger {
     }
   }
 
+  // ---------------------------------------------------------------- release / expiry
+
+  /**
+   * Put a reserved bundle back. Used when a hold runs out (reason EXPIRED) or a volunteer cancels (RELEASED).
+   * Safe to call twice or late: if the bundle has moved on, nothing happens.
+   */
+  async release(args: { bundleId: string; reason: 'EXPIRED' | 'RELEASED'; actor: string }): Promise<boolean> {
+    for (let attempt = 0; attempt <= this.maxConflictRetries; attempt++) {
+      const bundle = await this.get<Bundle>(K.bundle(args.bundleId));
+      if (!bundle || bundle.state !== 'RESERVED' || !bundle.holderId || !bundle.shelterId) return false;
+      const now = this.now();
+      if (args.reason === 'EXPIRED' && bundle.holdExpiresAt && bundle.holdExpiresAt > now) return false;
+      if (args.reason === 'RELEASED' && args.actor !== bundle.holderId && args.actor !== 'coordinator') {
+        throw new RazaiError('NOT_HOLDER', 'Only the volunteer holding this bundle can release it');
+      }
+      try {
+        await this.transact([
+          {
+            label: 'bundle',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.bundle(bundle.id),
+                UpdateExpression:
+                  'SET #state = :available, version = version + :one REMOVE holderId, shelterId, holdExpiresAt, reservedAt, codeHash, codeSalt, codeAttempts',
+                ConditionExpression: '#state = :reserved AND holderId = :v AND version = :ver',
+                ExpressionAttributeNames: { '#state': 'state' },
+                ExpressionAttributeValues: {
+                  ':available': 'AVAILABLE',
+                  ':reserved': 'RESERVED',
+                  ':v': bundle.holderId,
+                  ':ver': bundle.version,
+                  ':one': 1,
+                },
+              },
+            },
+            onConditionFail: 'STALE_WRITE',
+          },
+          this.needDelta(bundle.shelterId, bundle.item, { remaining: bundle.qty, pledged: -bundle.qty }),
+          this.freeVolunteer(bundle.holderId, bundle.id),
+          { label: 'incoming', item: { Delete: { TableName: this.table, Key: K.incoming(bundle.shelterId, bundle.id) } } },
+          this.eventPart({
+            type: args.reason === 'EXPIRED' ? 'HOLD_EXPIRED' : 'RELEASED',
+            actor: args.actor,
+            bundleId: bundle.id,
+            shelterId: bundle.shelterId,
+            item: bundle.item,
+            qty: bundle.qty,
+          }),
+        ]);
+        if (args.reason === 'RELEASED') await this.scheduler?.cancelHoldExpiry(bundle.id);
+        return true;
+      } catch (e) {
+        if ((e instanceof RazaiError && e.code === 'STALE_WRITE') || e instanceof ConflictRetry) {
+          await jitter(attempt);
+          continue;
+        }
+        throw e;
+      }
+    }
+    return false;
+  }
+
+  /** Release every hold that has run out. The scheduler calls release() per bundle; this is the safety net. */
+  async sweepExpiredHolds(): Promise<number> {
+    const snap = await this.snapshot();
+    const now = this.now();
+    let n = 0;
+    for (const b of snap.bundles) {
+      if (b.state === 'RESERVED' && b.holdExpiresAt && b.holdExpiresAt <= now) {
+        if (await this.release({ bundleId: b.id, reason: 'EXPIRED', actor: 'system' })) n++;
+      }
+    }
+    return n;
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
