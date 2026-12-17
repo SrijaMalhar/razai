@@ -24,6 +24,7 @@
     "./priority": "./src/priority.ts",
     "./balance": "./src/balance.ts",
     "./escalations": "./src/escalations.ts",
-    "./rush": "./src/rush.ts"
+    "./rush": "./src/rush.ts",
+    "./compare": "./src/compare.ts"
   }
 }
