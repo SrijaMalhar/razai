@@ -59,6 +59,16 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
 and runs unchanged in Lambda, in tests, and in local mode.
 
+## Where things live
+
+| Path | What it is |
+| --- | --- |
+| [`packages/core`](packages/core) | The ledger, priority, redirects, voice parsing, rush test and group chat model, with their tests |
+| [`amplify/`](amplify/) | The AWS backend: auth, data schema, the five Lambda functions, and `backend.ts` for everything else |
+| [`src/`](src/) | The React web app: coordinator, volunteer and caretaker screens |
+| [`packages/local`](packages/local) | A small HTTP server that runs the same core against DynamoDB Local, for development |
+| [`scripts/`](scripts/) | Cloud seeding, Telegram setup, and the voice flow end-to-end check |
+
 ## Run it locally
 
 Needs Node.js 22 and Java 17+ (for DynamoDB Local).
