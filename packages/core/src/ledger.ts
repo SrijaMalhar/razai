@@ -1,0 +1,360 @@
+import { randomUUID } from 'node:crypto';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+  type TransactWriteCommandInput,
+} from '@aws-sdk/lib-dynamodb';
+import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { RazaiError, type RazaiErrorCode } from './errors.js';
+import { GSI1, K, strip } from './keys.js';
+import { hashCode, newDeliveryCode, shortId } from './codes.js';
+import { roadKmEstimate, rideMinutes } from './geo.js';
+import { scoreNeed, type Forecast } from './priority.js';
+import type {
+  Bundle,
+  CollectionPoint,
+  DriveTotals,
+  EventType,
+  Incoming,
+  Item,
+  LedgerEvent,
+  Need,
+  Profile,
+  RedirectSuggestion,
+  Shelter,
+  Snapshot,
+  Volunteer,
+} from './types.js';
+import { ITEMS } from './types.js';
+
+type TxItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
+
+/** Something that can wake us up when a hold runs out. EventBridge Scheduler in the cloud, a timer locally. */
+export interface HoldScheduler {
+  scheduleHoldExpiry(bundleId: string, at: string): Promise<void>;
+  cancelHoldExpiry(bundleId: string): Promise<void>;
+}
+
+export interface LedgerOptions {
+  doc: DynamoDBDocumentClient;
+  table: string;
+  driveId?: string;
+  now?: () => Date;
+  holdMinutes?: number;
+  scheduler?: HoldScheduler;
+  forecasts?: () => Record<string, Forecast | undefined>;
+  /** Max attempts when DynamoDB reports a transaction conflict (two writers on the same item at once). */
+  maxConflictRetries?: number;
+}
+
+interface TxPart {
+  item: TxItem;
+  /** What a failed condition on this part means for the caller. */
+  onConditionFail?: RazaiErrorCode | 'IDEMPOTENT_REPLAY';
+  label: string;
+}
+
+const IDEM_TTL_SECONDS = 60 * 60 * 24;
+const MAX_CODE_ATTEMPTS = 5;
+
+export class Ledger {
+  readonly driveId: string;
+  private readonly doc: DynamoDBDocumentClient;
+  private readonly table: string;
+  private readonly nowFn: () => Date;
+  private readonly holdMinutes: number;
+  private readonly scheduler?: HoldScheduler;
+  private readonly forecastsFn: () => Record<string, Forecast | undefined>;
+  private readonly maxConflictRetries: number;
+
+  constructor(opts: LedgerOptions) {
+    this.doc = opts.doc;
+    this.table = opts.table;
+    this.driveId = opts.driveId ?? 'default';
+    this.nowFn = opts.now ?? (() => new Date());
+    this.holdMinutes = opts.holdMinutes ?? 20;
+    this.scheduler = opts.scheduler;
+    this.forecastsFn = opts.forecasts ?? (() => ({}));
+    this.maxConflictRetries = opts.maxConflictRetries ?? 8;
+  }
+
+  private now(): string {
+    return this.nowFn().toISOString();
+  }
+
+  private plusMinutes(minutes: number): string {
+    return new Date(this.nowFn().getTime() + minutes * 60_000).toISOString();
+  }
+
+  // ---------------------------------------------------------------- setup records
+
+  async putShelter(s: Omit<Shelter, 'driveId'>): Promise<Shelter> {
+    const shelter: Shelter = { ...s, driveId: this.driveId };
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...K.shelter(s.id), ...K.driveIndex(this.driveId, `SHELTER#${s.id}`), kind: 'shelter', ...shelter },
+      }),
+    );
+    return shelter;
+  }
+
+  async putPoint(p: Omit<CollectionPoint, 'driveId'>): Promise<CollectionPoint> {
+    const point: CollectionPoint = { ...p, driveId: this.driveId };
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...K.point(p.id), ...K.driveIndex(this.driveId, `POINT#${p.id}`), kind: 'point', ...point },
+      }),
+    );
+    return point;
+  }
+
+  async putVolunteer(v: Omit<Volunteer, 'driveId' | 'activeBundleId'>): Promise<Volunteer> {
+    const volunteer: Volunteer = { ...v, driveId: this.driveId };
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.table,
+        Item: { ...K.volunteer(v.id), ...K.driveIndex(this.driveId, `VOL#${v.id}`), kind: 'volunteer', ...volunteer },
+        // Never overwrite a volunteer who is mid-run.
+        ConditionExpression: 'attribute_not_exists(PK) OR attribute_not_exists(activeBundleId)',
+      }),
+    );
+    return volunteer;
+  }
+
+  /** Create the volunteer record on first use; never touches an existing one. */
+  async ensureVolunteer(id: string, name: string): Promise<void> {
+    try {
+      await this.doc.send(
+        new PutCommand({
+          TableName: this.table,
+          Item: { ...K.volunteer(id), ...K.driveIndex(this.driveId, `VOL#${id}`), kind: 'volunteer', id, driveId: this.driveId, name, seeded: false },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        }),
+      );
+    } catch (e) {
+      if (!isConditionalFail(e)) throw e;
+    }
+  }
+
+  async getProfile(userId: string): Promise<Profile | undefined> {
+    return this.get<Profile>(K.user(userId));
+  }
+
+  async putProfile(p: Profile): Promise<void> {
+    await this.doc.send(new PutCommand({ TableName: this.table, Item: { ...K.user(p.userId), kind: 'profile', ...p } }));
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
+    const sets: string[] = ['updatedAt = :now', 'version = version + :one'];
+    const values: Record<string, unknown> = { ':now': this.now(), ':one': 1 };
+    for (const [k, v] of Object.entries(d)) {
+      if (!v) continue;
+      sets.push(`${k} = ${k} + :${k}`);
+      values[`:${k}`] = v;
+    }
+    return {
+      label: `need:${shelterId}:${item}`,
+      item: {
+        Update: {
+          TableName: this.table,
+          Key: K.need(shelterId, item),
+          UpdateExpression: `SET ${sets.join(', ')}`,
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: values,
+        },
+      },
+      onConditionFail: 'NOT_FOUND',
+    };
+  }
+
+  private freeVolunteer(volunteerId: string, bundleId: string): TxPart {
+    return {
+      label: 'volunteer',
+      item: {
+        Update: {
+          TableName: this.table,
+          Key: K.volunteer(volunteerId),
+          UpdateExpression: 'REMOVE activeBundleId',
+          ConditionExpression: 'activeBundleId = :b',
+          ExpressionAttributeValues: { ':b': bundleId },
+        },
+      },
+      onConditionFail: 'STALE_WRITE',
+    };
+  }
+
+  private incomingState(shelterId: string, bundleId: string, state: string): TxPart {
+    return {
+      label: 'incoming',
+      item: {
+        Update: {
+          TableName: this.table,
+          Key: K.incoming(shelterId, bundleId),
+          UpdateExpression: 'SET #state = :s',
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeNames: { '#state': 'state' },
+          ExpressionAttributeValues: { ':s': state },
+        },
+      },
+      onConditionFail: 'STALE_WRITE',
+    };
+  }
+
+  private eventPart(e: Omit<LedgerEvent, 'id' | 'driveId' | 'at'>): TxPart {
+    const at = this.now();
+    const id = randomUUID();
+    const sk = `EVT#${at}#${id.slice(0, 8)}`;
+    const event: LedgerEvent = { id, driveId: this.driveId, at, ...e };
+    const pk = e.bundleId ? `BUNDLE#${e.bundleId}` : `SHELTER#${e.shelterId ?? 'none'}`;
+    return {
+      label: 'event',
+      item: {
+        Put: {
+          TableName: this.table,
+          Item: { PK: pk, SK: sk, ...K.feedIndex(this.driveId, `${at}#${id.slice(0, 8)}`), kind: 'event', ...stripUndefined(event) },
+        },
+      },
+    };
+  }
+
+  private async putEvent(e: Omit<LedgerEvent, 'id' | 'driveId' | 'at'>): Promise<void> {
+    const part = this.eventPart(e);
+    await this.doc.send(new PutCommand(part.item.Put as ConstructorParameters<typeof PutCommand>[0]));
+  }
+
+  /**
+   * Run a transaction. Failed conditions are mapped to domain errors using each part's `onConditionFail`.
+   * When an idempotency record is given, it is written in the same transaction, so "did it happen" and
+   * "remember that it happened" can never disagree.
+   */
+  private async transact(parts: TxPart[], idem?: { key: string; result: unknown }): Promise<void> {
+    const all = [...parts];
+    if (idem) {
+      all.push({
+        label: 'idem',
+        item: {
+          Put: {
+            TableName: this.table,
+            Item: { ...K.idem(idem.key), kind: 'idem', result: stripUndefinedDeep(idem.result), ttl: Math.floor(this.nowFn().getTime() / 1000) + IDEM_TTL_SECONDS },
+            ConditionExpression: 'attribute_not_exists(PK)',
+          },
+        },
+        onConditionFail: 'IDEMPOTENT_REPLAY',
+      });
+    }
+    try {
+      await this.doc.send(new TransactWriteCommand({ TransactItems: all.map((p) => stripTxUndefined(p.item)) }));
+    } catch (e) {
+      if (!(e instanceof TransactionCanceledException) && (e as { name?: string }).name !== 'TransactionCanceledException') throw e;
+      const reasons = (e as TransactionCanceledException).CancellationReasons ?? [];
+      // Replay wins over everything: if this request already ran, return what it returned.
+      const idemIdx = all.findIndex((p) => p.onConditionFail === 'IDEMPOTENT_REPLAY');
+      if (idemIdx >= 0 && reasons[idemIdx]?.Code === 'ConditionalCheckFailed' && idem) {
+        const stored = await this.get<{ result: unknown }>(K.idem(idem.key));
+        throw new IdempotentReplay(stored?.result);
+      }
+      for (let i = 0; i < reasons.length; i++) {
+        const r = reasons[i];
+        if (r?.Code === 'ConditionalCheckFailed') {
+          const code = all[i]?.onConditionFail;
+          if (code && code !== 'IDEMPOTENT_REPLAY') {
+            throw new RazaiError(code, `${all[i]?.label} condition failed`, { item: r.Item ? unmarshallLoose(r.Item) : undefined });
+          }
+          throw new RazaiError('STALE_WRITE', `${all[i]?.label} condition failed`);
+        }
+      }
+      if (reasons.some((r) => r?.Code === 'TransactionConflict')) throw new ConflictRetry();
+      throw e;
+    }
+  }
+
+  private async get<T>(key: { PK: string; SK: string }): Promise<T | undefined> {
+    const res = await this.doc.send(new GetCommand({ TableName: this.table, Key: key, ConsistentRead: true }));
+    return res.Item ? strip<T>(res.Item) : undefined;
+  }
+
+  private async mustGet<T>(key: { PK: string; SK: string }, what: string): Promise<T> {
+    const v = await this.get<T>(key);
+    if (!v) throw new RazaiError('NOT_FOUND', `${what} not found`);
+    return v;
+  }
+}
+
+class IdempotentReplay extends Error {
+  constructor(public readonly result: unknown) {
+    super('idempotent replay');
+  }
+}
+
+class ConflictRetry extends Error {
+  constructor() {
+    super('transaction conflict');
+  }
+}
+
+function takenMessage(b: Bundle): string {
+  if (b.state === 'RESERVED') return 'Someone else reserved this bundle a moment ago';
+  if (b.state === 'IN_TRANSIT') return 'This bundle is already on its way to a shelter';
+  return 'This bundle has already been delivered';
+}
+
+/** Never leak the code hash, salt or donor email through general reads. */
+export function publicBundle(b: Bundle): Bundle {
+  const { codeHash: _h, codeSalt: _s, donorEmail, ...rest } = b;
+  return { ...rest, ...(donorEmail ? { hasDonorEmail: true } : {}) } as Bundle;
+}
+
+function isConditionalFail(e: unknown): boolean {
+  return (e as { name?: string })?.name === 'ConditionalCheckFailedException';
+}
+
+async function jitter(attempt: number): Promise<void> {
+  const ms = Math.min(400, 15 * 2 ** attempt) * (0.5 + Math.random());
+  await new Promise((r) => setTimeout(r, ms));
+}
+
+function stripUndefined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+}
+
+function stripUndefinedDeep(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stripUndefinedDeep);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(
+      Object.entries(v as Record<string, unknown>)
+        .filter(([, x]) => x !== undefined)
+        .map(([k, x]) => [k, stripUndefinedDeep(x)]),
+    );
+  }
+  return v;
+}
+
+function stripTxUndefined(item: TxItem): TxItem {
+  const out = { ...item } as Record<string, Record<string, unknown> | undefined>;
+  for (const k of Object.keys(out)) {
+    const inner = out[k];
+    if (inner && inner.ExpressionAttributeValues === undefined) delete inner.ExpressionAttributeValues;
+    if (inner && 'Item' in inner && inner.Item) inner.Item = stripUndefinedDeep(inner.Item) as Record<string, unknown>;
+  }
+  return out as TxItem;
+}
+
+/** CancellationReasons come back in raw DynamoDB JSON; we only need flat string/number fields from them. */
+function unmarshallLoose(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const av = v as { S?: string; N?: string; BOOL?: boolean };
+    if (av?.S !== undefined) out[k] = av.S;
+    else if (av?.N !== undefined) out[k] = Number(av.N);
+    else if (av?.BOOL !== undefined) out[k] = av.BOOL;
+  }
+  return out;
+}
