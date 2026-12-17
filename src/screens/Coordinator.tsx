@@ -13,6 +13,7 @@ import { PriorityList } from '../components/PriorityList';
 import { Escalations } from '../components/Escalations';
 import { EventFeed } from '../components/EventFeed';
 import { IntakeForm } from '../components/IntakeForm';
+import { ReprintLabels } from '../components/ReprintLabels';
 
 export interface Dashboard {
   snapshot: Snapshot;
@@ -81,10 +82,16 @@ export function Coordinator() {
             </div>
           </>
         ) : tab === 'intake' ? (
-          <div className="card">
-            <div className="section-title">Log a bundle</div>
-            <IntakeForm points={s.points} />
-          </div>
+          <>
+            <div className="card">
+              <div className="section-title">Log donations</div>
+              <IntakeForm points={s.points} />
+            </div>
+            <div className="card" style={{ marginTop: 12 }}>
+              <div className="section-title">Print labels again</div>
+              <ReprintLabels bundles={s.bundles} points={s.points} />
+            </div>
+          </>
         ) : tab === 'rush' ? (
           <RushTest />
         ) : (
