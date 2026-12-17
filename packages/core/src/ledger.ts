@@ -1121,6 +1121,20 @@ export class Ledger {
     }
   }
 
+  /** Demo seed only: make one need look as if it was last confirmed hours ago, so the frost shows. */
+  async backdateNeed(shelterId: string, item: Item, hoursAgo: number): Promise<void> {
+    const at = new Date(this.nowFn().getTime() - hoursAgo * 3_600_000).toISOString();
+    await this.doc.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: K.need(shelterId, item),
+        UpdateExpression: 'SET confirmedAt = :at',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: { ':at': at },
+      }),
+    );
+  }
+
   async shelterName(id: string): Promise<string | undefined> {
     return (await this.get<Shelter>(K.shelter(id)))?.name;
   }
