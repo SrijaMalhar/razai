@@ -4,6 +4,7 @@ import { RazaiError } from './errors.js';
 import { checkBalance } from './balance.js';
 import { detectEscalations } from './escalations.js';
 import { rankNeeds, suggestRuns } from './priority.js';
+import { rushTest } from './rush.js';
 import { ITEMS, type Item, type Role } from './types.js';
 
 export interface Caller {
@@ -198,6 +199,16 @@ export class RazaiService {
             requestId: optStr(input, 'requestId'),
             via: input.via === 'voice' ? 'by voice note' : undefined,
           });
+        },
+      },
+      rushTest: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'coordinator');
+          const n = input.volunteers === undefined ? 50 : int(input, 'volunteers', 10, 100);
+          const snap = await L.snapshot();
+          const forecasts = await deps.forecasts.get(snap.shelters);
+          return rushTest(L, { volunteers: n, now: () => this.now(), forecasts, runId: Math.random().toString(36).slice(2, 6) });
         },
       },
       telegramLinkCode: {
