@@ -82,6 +82,15 @@ export class Ledger {
     this.maxConflictRetries = opts.maxConflictRetries ?? 8;
   }
 
+  /** A failed timer must not undo a committed write. The periodic sweep releases any hold a timer missed. */
+  private async quietly(f: () => Promise<void> | undefined): Promise<void> {
+    try {
+      await f();
+    } catch (e) {
+      console.warn('[hold timer]', (e as Error).message);
+    }
+  }
+
   private now(): string {
     return this.nowFn().toISOString();
   }
@@ -454,7 +463,7 @@ export class Ledger {
           ],
           { key: `claim:${requestId}`, result },
         );
-        await this.scheduler?.scheduleHoldExpiry(bundleId, holdExpiresAt);
+        await this.quietly(() => this.scheduler?.scheduleHoldExpiry(bundleId, holdExpiresAt));
         return result;
       } catch (e) {
         if (e instanceof IdempotentReplay) return e.result as typeof result;
@@ -531,7 +540,7 @@ export class Ledger {
             qty: bundle.qty,
           }),
         ]);
-        if (args.reason === 'RELEASED') await this.scheduler?.cancelHoldExpiry(bundle.id);
+        if (args.reason === 'RELEASED') await this.quietly(() => this.scheduler?.cancelHoldExpiry(bundle.id));
         return true;
       } catch (e) {
         if ((e instanceof RazaiError && e.code === 'STALE_WRITE') || e instanceof ConflictRetry) {
@@ -608,7 +617,7 @@ export class Ledger {
       if (e instanceof IdempotentReplay) return e.result as Bundle;
       throw e;
     }
-    await this.scheduler?.cancelHoldExpiry(bundle.id);
+    await this.quietly(() => this.scheduler?.cancelHoldExpiry(bundle.id));
     return publicBundle(updated);
   }
 
