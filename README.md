@@ -31,3 +31,18 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 
 Razai stores nothing about the people staying in shelters. It tracks shelters, needs and bundles only.
 
+## Built on AWS
+
+| Piece | Service |
+| --- | --- |
+| Sign-in, roles (coordinator, volunteer, caretaker) | Amazon Cognito |
+| API and live updates to every open screen | AWS AppSync (GraphQL query, mutation, subscription) |
+| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire` |
+| Ledger, transactions, change feed | Amazon DynamoDB with transactions and Streams |
+| 20-minute hold timers | Amazon EventBridge Scheduler (one schedule per claim, plus a 5-minute sweep) |
+| Donor receipts | Amazon SNS email |
+| Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-south-1 (Mumbai) |
+
+All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
+and runs unchanged in Lambda, in tests, and in local mode.
+
