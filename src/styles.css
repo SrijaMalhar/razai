@@ -230,3 +230,72 @@ a { color: var(--ice); }
 .marker.shelter.stale { background: #9fb3c9; filter: blur(0.3px); box-shadow: 0 0 0 4px rgba(200, 216, 234, 0.7), 0 0 14px 6px rgba(220, 232, 245, 0.9); }
 .marker.point { background: var(--night); border-radius: 6px; }
 
+/* ---------- volunteer (mobile first) */
+.phone { max-width: 480px; margin: 0 auto; padding: 14px; }
+.run {
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.run + .run { margin-top: 14px; }
+.run .head { background: var(--night); color: #fff; padding: 14px 16px; }
+.run .head .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #b9c6d8; }
+.run .body { padding: 16px; }
+.leg { display: grid; grid-template-columns: 22px 1fr; gap: 6px 10px; align-items: start; }
+.leg .dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; justify-self: center; }
+.leg .dot.from { background: var(--night); border-radius: 3px; }
+.leg .dot.to { background: var(--warm); }
+.leg .line { width: 2px; background: var(--line); justify-self: center; height: 18px; }
+.countdown { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.redirect { background: var(--warm-soft); border: 2px solid var(--warm); border-radius: 16px; padding: 14px; }
+.code-input { font-size: 32px; letter-spacing: 0.4em; text-align: center; width: 100%; padding: 10px; border-radius: 12px; border: 2px solid var(--line); font-variant-numeric: tabular-nums; }
+.code-input:focus { outline: none; border-color: var(--ice); }
+
+/* ---------- caretaker */
+.code-big { font-size: 40px; font-weight: 800; letter-spacing: 0.25em; font-variant-numeric: tabular-nums; color: var(--night); }
+.stepper { display: flex; align-items: center; gap: 6px; }
+.stepper button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 22px; cursor: pointer; }
+.stepper input { width: 70px; height: 44px; text-align: center; font-size: 20px; border-radius: 10px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+
+/* ---------- forms */
+label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+label.field input, label.field select {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 15px;
+  background: #fff;
+  min-height: 42px;
+}
+
+/* ---------- role picker */
+.picker { max-width: 920px; margin: 40px auto; padding: 0 16px; }
+.picker .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 18px; }
+.picker .role { cursor: pointer; text-align: left; border: 1px solid #dde5ef; background: #f7f9fc; justify-content: flex-start; }
+.picker .role:hover { border-color: var(--ice); }
+
+.label-print { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--line); border-radius: 12px; padding: 10px; }
+.label-print img { width: 96px; height: 96px; }
+
+.empty { text-align: center; padding: 28px 12px; color: var(--ink-2); }
+.section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); margin: 4px 0 8px; font-weight: 700; }
+
+/* ---------- small screens: keep the top bar on one line */
+@media (max-width: 640px) {
+  .brand small { display: none; }
+  .topbar { padding: 10px 12px; gap: 10px; }
+  .topbar .who span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+/* ---------- map legend */
+.legend {
+  position: absolute; left: 10px; bottom: 22px; z-index: 500;
+  background: rgba(255,255,255,.94); border-radius: 10px; padding: 8px 10px;
+  font-size: 12px; color: var(--ink-2); box-shadow: var(--shadow); line-height: 1.7;
+}
+.legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.legend .sq { background: var(--night); border-radius: 3px; }
+.legend .dot { background: #c0392b; border-radius: 50%; }
+.legend .dash { width: 18px; height: 0; border-top: 3px dashed #2f6fae; }
+.legend .solid { width: 18px; height: 0; border-top: 3px solid #d98a1f; }
