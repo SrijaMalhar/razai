@@ -19,6 +19,10 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 - **No double-booking.** A claim is one DynamoDB transaction: the bundle must be available, the shelter must
   still need that many, and the volunteer must be free. Fifty people pressing Claim at once produce one winner
   and forty-nine clear "Ravi reserved this a moment ago" messages. There is a test for exactly that.
+- **Labels for a whole desk at once.** A coordinator logs a stack of identical bundles in one go ("20 bags of
+  10 blankets") and prints their QR labels on A4, 24 to a page, in English and Hindi. Each bundle is logged with
+  its own request id, so pressing the button again after a dropped connection never logs one twice. Labels for
+  everything still at a desk can be printed again at any time.
 - **The stock always balances.** Donated = Available + Reserved + On the way + Handed over + Verified,
   shown live at the top of the coordinator screen.
 - **Needs change, runs follow.** When a caretaker lowers a need below what is already on the way, a
