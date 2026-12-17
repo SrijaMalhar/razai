@@ -161,6 +161,51 @@ export class RazaiService {
         },
       },
 
+      // ------------------------------------------------------------ coordinator
+      logBundle: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'coordinator');
+          return L.logBundle({
+            pointId: str(input, 'pointId'),
+            item: item(input),
+            qty: int(input, 'qty', 1, 200),
+            donorEmail: optStr(input, 'donorEmail', 254),
+            actor: caller.userId,
+            requestId: str(input, 'requestId'),
+          });
+        },
+      },
+
+      // ------------------------------------------------------------ caretaker (or coordinator on their behalf)
+      setNeed: {
+        write: true,
+        run: async (input, caller) => {
+          if (caller.role !== 'coordinator') requireRole(caller, 'caretaker');
+          return L.setNeed({
+            shelterId: shelterFor(caller, input),
+            item: item(input),
+            requested: int(input, 'requested', 0, 5000),
+            actor: caller.userId,
+            requestId: optStr(input, 'requestId'),
+          });
+        },
+      },
+      reconfirmNeed: {
+        write: true,
+        run: async (input, caller) => L.reconfirmNeed({ shelterId: shelterFor(caller, input), item: item(input), actor: caller.userId }),
+      },
+      confirmReceived: {
+        write: true,
+        run: async (input, caller) =>
+          L.caretakerConfirm({
+            bundleId: str(input, 'bundleId'),
+            shelterId: shelterFor(caller, input),
+            actor: caller.userId,
+            requestId: str(input, 'requestId'),
+          }),
+      },
+
     };
   }
 
