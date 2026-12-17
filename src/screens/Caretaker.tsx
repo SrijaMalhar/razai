@@ -3,7 +3,7 @@ import type { Incoming, Item, Need, Shelter } from '@razai/core/types';
 import { useAction, useLive } from '../api/useLive';
 import { TelegramLink } from '../components/TelegramLink';
 import { newRequestId } from '../api/session';
-import { ITEMS, ago } from '../lib/format';
+import { ITEMS, ago, clock } from '../lib/format';
 import { agoHi, useLang } from '../lib/i18n';
 
 interface IncomingView {
@@ -61,7 +61,7 @@ function NeedRow({ item, need, onSave, onConfirm, busy }: {
 
 export function Caretaker() {
   const { t, qty, item: itemName, message } = useLang();
-  const { data, error, loading, reload } = useLive<IncomingView>('incoming');
+  const { data, error, loading, reload, asOf, fromPhone } = useLive<IncomingView>('incoming', {}, { keep: true });
   const { run, busy, error: actionError } = useAction();
   const [flash, setFlash] = useState<string>();
 
@@ -96,6 +96,23 @@ export function Caretaker() {
           {s.seeded && <span className="pill demo">{t('Demo data', 'डेमो डेटा')}</span>}
         </div>
       </div>
+      {error?.code === 'OFFLINE' ? (
+        <div className="notice offline" role="status">
+          {t(
+            `No signal. Showing what this phone saw at ${clock(asOf)}. You can still read out delivery codes; changing a need waits for signal.`,
+            `सिग्नल नहीं है। फ़ोन ने ${clock(asOf)} पर जो देखा था वही दिख रहा है। डिलीवरी कोड अब भी बता सकते हैं; ज़रूरत बदलने के लिए सिग्नल चाहिए।`,
+          )}
+        </div>
+      ) : (
+        fromPhone && (
+          <div className="notice offline" role="status">
+            {t(
+              `Slow signal. Showing what this phone saw at ${clock(asOf)} until the server answers.`,
+              `सिग्नल कमज़ोर है। सर्वर के जवाब तक वही दिख रहा है जो फ़ोन ने ${clock(asOf)} पर देखा था।`,
+            )}
+          </div>
+        )
+      )}
       {flash && <div className="notice" role="status">{flash}</div>}
       {actionError && <div className="error" role="alert">{message(actionError.message)}</div>}
 
