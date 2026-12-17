@@ -5,6 +5,7 @@
 import { RazaiError, RazaiService, toClientError, type Caller, type Profile } from '@razai/core';
 import { forecasts, ledger, publish } from '../shared/runtime';
 import { subscribeDonor } from '../shared/receipts';
+import { botConfigured, botSecret } from '../shared/telegram';
 
 interface AppSyncEvent {
   arguments: { op: string; input?: unknown };
@@ -49,7 +50,11 @@ export const handler = async (event: AppSyncEvent) => {
     }
     const caller = await callerFor(event.identity);
     const input = parse(event.arguments.input);
-    const result = await service.call(op, input, caller);
+    let result = await service.call(op, input, caller);
+    if (op === 'telegramLinkCode') {
+      const bot = await botSecret();
+      result = { ...(result as object), botUsername: botConfigured(bot) ? bot.botUsername : undefined };
+    }
     if (op === 'logBundle' && typeof input.donorEmail === 'string' && input.donorEmail.includes('@')) {
       await subscribeDonor(input.donorEmail);
     }
