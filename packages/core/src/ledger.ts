@@ -723,6 +723,236 @@ export class Ledger {
     return publicBundle(updated);
   }
 
+  // ---------------------------------------------------------------- re-routing
+
+  /**
+   * After a need drops below what is already pledged, suggest a new destination for the most recent runs until
+   * the surplus is covered. Suggestions only: the volunteer accepts with one tap, and the coordinator sees them.
+   */
+  async suggestRedirects(args: { shelterId: string; item: Item }): Promise<RedirectSuggestion[]> {
+    const snap = await this.snapshot();
+    const need = snap.needs.find((n) => n.shelterId === args.shelterId && n.item === args.item);
+    if (!need || need.remaining >= 0) return [];
+    // Surplus already covered by suggestions volunteers haven't answered yet doesn't need a second one.
+    const openFor = new Set(
+      snap.suggestions.filter((x) => x.fromShelterId === args.shelterId && x.status === 'OPEN').map((x) => x.bundleId),
+    );
+    let surplus = -need.remaining - snap.bundles.filter((b) => openFor.has(b.id) && b.item === args.item).reduce((t, b) => t + b.qty, 0);
+    const shelterById = new Map(snap.shelters.map((s) => [s.id, s]));
+    const pointById = new Map(snap.points.map((p) => [p.id, p]));
+    const from = shelterById.get(args.shelterId);
+    if (!from) return [];
+    const forecasts = this.forecastsFn();
+    const now = this.now();
+
+    const candidates = snap.bundles
+      .filter((b) => b.shelterId === args.shelterId && b.item === args.item && (b.state === 'RESERVED' || b.state === 'IN_TRANSIT'))
+      // Runs that haven't left the collection point are the cheapest to change, so they go first; then the newest claims.
+      .sort((a, b) => Number(a.state === 'IN_TRANSIT') - Number(b.state === 'IN_TRANSIT') || (b.reservedAt ?? '').localeCompare(a.reservedAt ?? ''));
+
+    // Track room left at other shelters as we assign, so two redirects can't both target the last 10 spots.
+    const room = new Map(snap.needs.filter((n) => n.item === args.item).map((n) => [n.shelterId, n.remaining]));
+    const out: RedirectSuggestion[] = [];
+    for (const b of candidates) {
+      if (surplus <= 0) break;
+      if (!b.holderId || openFor.has(b.id)) continue;
+      const point = pointById.get(b.pointId);
+      let best: { shelter: Shelter; score: number; extraKm: number; reasons: string[] } | undefined;
+      for (const n of snap.needs) {
+        if (n.item !== args.item || n.shelterId === args.shelterId) continue;
+        if ((room.get(n.shelterId) ?? 0) < b.qty) continue;
+        const shelter = shelterById.get(n.shelterId);
+        if (!shelter) continue;
+        const kmFromPlanned = roadKmEstimate(from, shelter);
+        const extraKm = point ? roadKmEstimate(point, shelter) - roadKmEstimate(point, from) : kmFromPlanned;
+        const p = scoreNeed({ shelter, need: n, now, forecast: forecasts[shelter.id], distanceKm: Math.max(0, kmFromPlanned) });
+        if (!best || p.score > best.score) best = { shelter, score: p.score, extraKm, reasons: p.reasons };
+      }
+      if (!best) continue;
+      room.set(best.shelter.id, (room.get(best.shelter.id) ?? 0) - b.qty);
+      surplus -= b.qty;
+      const suggestion: RedirectSuggestion = {
+        volunteerId: b.holderId,
+        bundleId: b.id,
+        fromShelterId: args.shelterId,
+        toShelterId: best.shelter.id,
+        reason: `${from.name} no longer needs these. ${best.shelter.name}: ${best.reasons.slice(0, 2).join(', ')}.`,
+        extraKm: Math.round(best.extraKm * 10) / 10,
+        createdAt: now,
+        status: 'OPEN',
+      };
+      await this.doc.send(
+        new PutCommand({
+          TableName: this.table,
+          Item: {
+            ...K.suggestion(b.holderId, b.id),
+            ...K.driveIndex(this.driveId, `SUGGEST#${b.holderId}#${b.id}`),
+            kind: 'suggestion',
+            ...suggestion,
+          },
+        }),
+      );
+      await this.putEvent({
+        type: 'REDIRECT_SUGGESTED',
+        actor: 'system',
+        bundleId: b.id,
+        shelterId: best.shelter.id,
+        item: b.item,
+        qty: b.qty,
+        detail: `from ${args.shelterId}`,
+      });
+      out.push(suggestion);
+    }
+    return out;
+  }
+
+  async acceptRedirect(args: { volunteerId: string; bundleId: string; requestId: string }): Promise<Bundle> {
+    const prior = await this.get<{ result: unknown }>(K.idem(`redirect:${args.requestId}`));
+    if (prior) return prior.result as Bundle;
+    const suggestion = await this.mustGet<RedirectSuggestion>(K.suggestion(args.volunteerId, args.bundleId), 'Suggestion');
+    if (suggestion.status !== 'OPEN') throw new RazaiError('BAD_STATE', 'This suggestion was already answered');
+    const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
+    if (bundle.holderId !== args.volunteerId) throw new RazaiError('NOT_HOLDER', 'This run belongs to another volunteer');
+    if (bundle.shelterId !== suggestion.fromShelterId) throw new RazaiError('BAD_STATE', 'This run has already changed');
+    const volunteer = await this.mustGet<Volunteer>(K.volunteer(args.volunteerId), 'Volunteer');
+    const now = this.now();
+    const code = newDeliveryCode();
+    const updated: Bundle = { ...bundle, shelterId: suggestion.toShelterId, codeHash: code.hash, codeSalt: code.salt, codeAttempts: 0, version: bundle.version + 1 };
+    try {
+      await this.transact(
+        [
+          {
+            label: 'bundle',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.bundle(bundle.id),
+                UpdateExpression: 'SET shelterId = :to, codeHash = :h, codeSalt = :salt, codeAttempts = :zero, version = version + :one',
+                ConditionExpression: 'holderId = :v AND shelterId = :from AND (#state = :reserved OR #state = :transit)',
+                ExpressionAttributeNames: { '#state': 'state' },
+                ExpressionAttributeValues: {
+                  ':to': suggestion.toShelterId,
+                  ':from': suggestion.fromShelterId,
+                  ':v': args.volunteerId,
+                  ':h': code.hash,
+                  ':salt': code.salt,
+                  ':zero': 0,
+                  ':one': 1,
+                  ':reserved': 'RESERVED',
+                  ':transit': 'IN_TRANSIT',
+                },
+              },
+            },
+            onConditionFail: 'BAD_STATE',
+          },
+          {
+            label: 'oldNeed',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.need(suggestion.fromShelterId, bundle.item),
+                UpdateExpression: 'SET remaining = remaining + :q, pledged = pledged - :q, updatedAt = :now, version = version + :one',
+                // Only move it if the old shelter is still over-supplied by at least this bundle; otherwise it needs it again.
+                ConditionExpression: 'attribute_exists(PK) AND remaining <= :negq',
+                ExpressionAttributeValues: { ':q': bundle.qty, ':negq': -bundle.qty, ':now': now, ':one': 1 },
+              },
+            },
+            onConditionFail: 'STALE_WRITE',
+          },
+          {
+            label: 'newNeed',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.need(suggestion.toShelterId, bundle.item),
+                UpdateExpression: 'SET remaining = remaining - :q, pledged = pledged + :q, updatedAt = :now, version = version + :one',
+                ConditionExpression: 'attribute_exists(PK) AND remaining >= :q',
+                ExpressionAttributeValues: { ':q': bundle.qty, ':now': now, ':one': 1 },
+              },
+            },
+            onConditionFail: 'NEED_FILLED',
+          },
+          { label: 'oldIncoming', item: { Delete: { TableName: this.table, Key: K.incoming(suggestion.fromShelterId, bundle.id) } } },
+          {
+            label: 'newIncoming',
+            item: {
+              Put: {
+                TableName: this.table,
+                Item: {
+                  ...K.incoming(suggestion.toShelterId, bundle.id),
+                  kind: 'incoming',
+                  shelterId: suggestion.toShelterId,
+                  bundleId: bundle.id,
+                  item: bundle.item,
+                  qty: bundle.qty,
+                  volunteerId: args.volunteerId,
+                  volunteerName: volunteer.name,
+                  code: code.code,
+                  state: bundle.state,
+                  createdAt: now,
+                } satisfies Incoming & Record<string, unknown>,
+              },
+            },
+          },
+          {
+            label: 'suggestion',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.suggestion(args.volunteerId, bundle.id),
+                UpdateExpression: 'SET #status = :accepted',
+                ConditionExpression: '#status = :open',
+                ExpressionAttributeNames: { '#status': 'status' },
+                ExpressionAttributeValues: { ':accepted': 'ACCEPTED', ':open': 'OPEN' },
+              },
+            },
+            onConditionFail: 'BAD_STATE',
+          },
+          this.eventPart({
+            type: 'REDIRECT_ACCEPTED',
+            actor: args.volunteerId,
+            bundleId: bundle.id,
+            shelterId: suggestion.toShelterId,
+            item: bundle.item,
+            qty: bundle.qty,
+            detail: `from ${suggestion.fromShelterId}`,
+          }),
+        ],
+        { key: `redirect:${args.requestId}`, result: publicBundle(updated) },
+      );
+    } catch (e) {
+      if (e instanceof IdempotentReplay) return e.result as Bundle;
+      if (e instanceof RazaiError && e.code === 'NEED_FILLED') {
+        throw new RazaiError('NEED_FILLED', 'That shelter filled up in the meantime. Ask the coordinator for a new destination.');
+      }
+      if (e instanceof RazaiError && e.code === 'STALE_WRITE') {
+        await this.declineRedirect({ volunteerId: args.volunteerId, bundleId: args.bundleId }).catch(() => undefined);
+        throw new RazaiError('BAD_STATE', `${suggestion.fromShelterId} needs these again. Keep going to your original shelter.`);
+      }
+      throw e;
+    }
+    return publicBundle(updated);
+  }
+
+  async declineRedirect(args: { volunteerId: string; bundleId: string }): Promise<void> {
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: K.suggestion(args.volunteerId, args.bundleId),
+          UpdateExpression: 'SET #status = :declined',
+          ConditionExpression: '#status = :open',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':declined': 'DECLINED', ':open': 'OPEN' },
+        }),
+      );
+    } catch (e) {
+      if (isConditionalFail(e)) throw new RazaiError('BAD_STATE', 'This suggestion was already answered');
+      throw e;
+    }
+    await this.putEvent({ type: 'REDIRECT_DECLINED', actor: args.volunteerId, bundleId: args.bundleId });
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
