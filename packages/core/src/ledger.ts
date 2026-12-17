@@ -330,6 +330,157 @@ export class Ledger {
     }
   }
 
+  // ---------------------------------------------------------------- claim
+
+  /**
+   * The core guarantee. One DynamoDB transaction does all of this or none of it:
+   *  - bundle goes AVAILABLE -> RESERVED (fails if anyone else got there first)
+   *  - shelter's remaining need drops by the bundle size (fails if that would over-fill it)
+   *  - volunteer takes the run (fails if they already have one)
+   *  - the shelter's caretaker gets the one-time code
+   *  - an event is written, and the request id is remembered so a retried tap returns the same answer
+   */
+  async claim(args: { bundleId: string; shelterId: string; volunteerId: string; requestId: string }): Promise<{
+    bundle: Bundle;
+    shelterId: string;
+    holdExpiresAt: string;
+  }> {
+    const { bundleId, shelterId, volunteerId, requestId } = args;
+    if (!requestId) throw new RazaiError('INVALID_INPUT', 'requestId is required');
+    const replay = await this.get<{ result: unknown }>(K.idem(`claim:${requestId}`));
+    if (replay) return replay.result as { bundle: Bundle; shelterId: string; holdExpiresAt: string };
+
+    const bundle = await this.mustGet<Bundle>(K.bundle(bundleId), 'Bundle');
+    const volunteer = await this.mustGet<Volunteer>(K.volunteer(volunteerId), 'Volunteer');
+    await this.mustGet<Shelter>(K.shelter(shelterId), 'Shelter');
+    if (bundle.state !== 'AVAILABLE') {
+      throw new RazaiError('BUNDLE_TAKEN', takenMessage(bundle), { holderId: bundle.holderId, state: bundle.state });
+    }
+
+    for (let attempt = 0; ; attempt++) {
+      const now = this.now();
+      const holdExpiresAt = this.plusMinutes(this.holdMinutes);
+      const code = newDeliveryCode();
+      const reserved: Bundle = {
+        ...bundle,
+        state: 'RESERVED',
+        holderId: volunteerId,
+        shelterId,
+        reservedAt: now,
+        holdExpiresAt,
+        codeHash: code.hash,
+        codeSalt: code.salt,
+        codeAttempts: 0,
+        version: bundle.version + 1,
+      };
+      const result = { bundle: publicBundle(reserved), shelterId, holdExpiresAt };
+      const incoming: Incoming = {
+        shelterId,
+        bundleId,
+        item: bundle.item,
+        qty: bundle.qty,
+        volunteerId,
+        volunteerName: volunteer.name,
+        code: code.code,
+        state: 'RESERVED',
+        createdAt: now,
+      };
+      try {
+        await this.transact(
+          [
+            {
+              label: 'bundle',
+              item: {
+                Update: {
+                  TableName: this.table,
+                  Key: K.bundle(bundleId),
+                  UpdateExpression:
+                    'SET #state = :reserved, holderId = :v, shelterId = :s, reservedAt = :now, holdExpiresAt = :exp, codeHash = :h, codeSalt = :salt, codeAttempts = :zero, version = version + :one',
+                  ConditionExpression: '#state = :available',
+                  ExpressionAttributeNames: { '#state': 'state' },
+                  ExpressionAttributeValues: {
+                    ':reserved': 'RESERVED',
+                    ':available': 'AVAILABLE',
+                    ':v': volunteerId,
+                    ':s': shelterId,
+                    ':now': now,
+                    ':exp': holdExpiresAt,
+                    ':h': code.hash,
+                    ':salt': code.salt,
+                    ':zero': 0,
+                    ':one': 1,
+                  },
+                  ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
+                },
+              },
+              onConditionFail: 'BUNDLE_TAKEN',
+            },
+            {
+              label: 'need',
+              item: {
+                Update: {
+                  TableName: this.table,
+                  Key: K.need(shelterId, bundle.item),
+                  UpdateExpression: 'SET remaining = remaining - :q, pledged = pledged + :q, updatedAt = :now, version = version + :one',
+                  ConditionExpression: 'attribute_exists(PK) AND remaining >= :q',
+                  ExpressionAttributeValues: { ':q': bundle.qty, ':now': now, ':one': 1 },
+                },
+              },
+              onConditionFail: 'NEED_FILLED',
+            },
+            {
+              label: 'volunteer',
+              item: {
+                Update: {
+                  TableName: this.table,
+                  Key: K.volunteer(volunteerId),
+                  UpdateExpression: 'SET activeBundleId = :b',
+                  ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(activeBundleId)',
+                  ExpressionAttributeValues: { ':b': bundleId },
+                },
+              },
+              onConditionFail: 'VOLUNTEER_BUSY',
+            },
+            {
+              label: 'incoming',
+              item: {
+                Put: {
+                  TableName: this.table,
+                  Item: { ...K.incoming(shelterId, bundleId), kind: 'incoming', ...incoming },
+                },
+              },
+            },
+            this.eventPart({ type: 'CLAIMED', actor: volunteerId, bundleId, shelterId, item: bundle.item, qty: bundle.qty }),
+          ],
+          { key: `claim:${requestId}`, result },
+        );
+        await this.scheduler?.scheduleHoldExpiry(bundleId, holdExpiresAt);
+        return result;
+      } catch (e) {
+        if (e instanceof IdempotentReplay) return e.result as typeof result;
+        if (e instanceof ConflictRetry && attempt < this.maxConflictRetries) {
+          await jitter(attempt);
+          continue;
+        }
+        if (e instanceof ConflictRetry) throw new RazaiError('BUSY_RETRY', 'Lots of claims at once. Tap again.');
+        if (e instanceof RazaiError && e.code === 'BUNDLE_TAKEN') {
+          const current = (e.detail?.item as Bundle | undefined) ?? (await this.get<Bundle>(K.bundle(bundleId)));
+          throw new RazaiError('BUNDLE_TAKEN', current ? takenMessage(current) : 'Bundle was just taken', {
+            holderId: current?.holderId,
+            state: current?.state,
+          });
+        }
+        if (e instanceof RazaiError && e.code === 'NEED_FILLED') {
+          throw new RazaiError('NEED_FILLED', 'That shelter no longer needs a bundle this size. Pick another run.');
+        }
+        if (e instanceof RazaiError && e.code === 'VOLUNTEER_BUSY') {
+          throw new RazaiError('VOLUNTEER_BUSY', 'You already have a run. Finish or release it first.');
+        }
+        throw e;
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
