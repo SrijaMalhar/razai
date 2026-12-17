@@ -1,0 +1,93 @@
+/**
+ * Rush test: many test volunteers press "Claim" on the same few runs at the same moment, against the real table.
+ * It shows that contention ends in one holder per bundle, no shelter promised more than it asked for,
+ * and a stock count that balances throughout. Runs on demo bundles only, and gives every hold back afterwards.
+ */
+import { checkBalance } from './balance.js';
+import { RazaiError } from './errors.js';
+import type { Ledger } from './ledger.js';
+import { suggestRuns, type Forecast } from './priority.js';
+
+export interface RushReport {
+  volunteers: number;
+  taps: number;
+  won: number;
+  lostRace: number;
+  needFilled: number;
+  busy: number;
+  failed: number;
+  /** Bundles that ended up with more than one holder. Must be 0. */
+  doubleBooked: number;
+  /** Needs promised more than they asked for. Must be 0. */
+  overPromised: number;
+  balancedDuring: boolean;
+  balancedAfter: boolean;
+  released: number;
+  ms: number;
+}
+
+export async function rushTest(
+  ledger: Ledger,
+  opts: { volunteers: number; now: () => string; forecasts: Record<string, Forecast | undefined>; runId: string },
+): Promise<RushReport> {
+  const t0 = Date.now();
+  const before = await ledger.snapshot();
+  if (before.bundles.some((b) => !b.seeded)) {
+    throw new RazaiError('BAD_STATE', 'The rush test only runs on a demo drive, so it never touches real donations.');
+  }
+
+  const ids = Array.from({ length: opts.volunteers }, (_, i) => `test-${opts.runId}-${i + 1}`);
+  await Promise.all(ids.map((id, i) => ledger.ensureVolunteer(id, `Test volunteer ${i + 1}`)));
+
+  const report: RushReport = {
+    volunteers: ids.length, taps: 0, won: 0, lostRace: 0, needFilled: 0, busy: 0, failed: 0,
+    doubleBooked: 0, overPromised: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
+  };
+  const winners = new Map<string, string>(); // bundleId -> volunteer
+  let waiting = ids;
+
+  // Wave 1: everyone sees the same top three runs. Wave 2: whoever lost takes their next best run, like the app suggests.
+  for (let wave = 0; wave < 2 && waiting.length; wave++) {
+    const snap = await ledger.snapshot();
+    const options = suggestRuns({
+      bundles: snap.bundles, points: snap.points, shelters: snap.shelters, needs: snap.needs,
+      now: opts.now(), forecasts: opts.forecasts, limit: 3,
+    });
+    if (!options.length) break;
+    const results = await Promise.all(
+      waiting.map(async (volunteerId, i) => {
+        // Most people tap the first card they see.
+        const pick = options[i % 10 < 6 ? 0 : i % 10 < 9 ? 1 : 2] ?? options[0]!;
+        report.taps++;
+        try {
+          await ledger.claim({ bundleId: pick.bundleId, shelterId: pick.shelterId, volunteerId, requestId: `rush-${opts.runId}-${wave}-${volunteerId}` });
+          if (winners.has(pick.bundleId)) report.doubleBooked++;
+          winners.set(pick.bundleId, volunteerId);
+          report.won++;
+          return undefined;
+        } catch (e) {
+          const code = e instanceof RazaiError ? e.code : 'INTERNAL';
+          if (code === 'BUNDLE_TAKEN') report.lostRace++;
+          else if (code === 'NEED_FILLED') report.needFilled++;
+          else if (code === 'BUSY_RETRY') report.busy++;
+          else report.failed++;
+          return volunteerId;
+        }
+      }),
+    );
+    waiting = results.filter((v): v is string => !!v);
+  }
+
+  const during = await ledger.snapshot();
+  report.balancedDuring = checkBalance(during).ok;
+  report.overPromised = during.needs.filter((n) => n.remaining < 0).length;
+  const held = during.bundles.filter((b) => b.state === 'RESERVED' && b.holderId?.startsWith(`test-${opts.runId}-`));
+  report.doubleBooked += held.length - new Set(held.map((b) => b.id)).size;
+
+  // Give every test hold back.
+  const released = await Promise.all(held.map((b) => ledger.release({ bundleId: b.id, reason: 'RELEASED', actor: 'coordinator' }).catch(() => false)));
+  report.released = released.filter(Boolean).length;
+  report.balancedAfter = checkBalance(await ledger.snapshot()).ok;
+  report.ms = Date.now() - t0;
+  return report;
+}

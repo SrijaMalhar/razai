@@ -11,5 +11,6 @@ export * from './service.js';
 export * from './stream.js';
 export * from './receipt.js';
 export * from './voice.js';
+export * from './rush.js';
 export * from './table.js';
 export * from './seed.js';
