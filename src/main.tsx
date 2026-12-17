@@ -9,6 +9,14 @@ const found = import.meta.glob('../amplify_outputs.json', { eager: true, import:
 const outputs = Object.values(found)[0] as Record<string, unknown> | undefined;
 const CloudApp = lazy(() => import('./CloudApp'));
 
+// Production builds keep the app's own files on the phone (see pwa/sw.js), so it opens with no signal.
+// Not in development, where Vite serves files that change on every save.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('[offline] service worker not registered', e));
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {outputs ? (
