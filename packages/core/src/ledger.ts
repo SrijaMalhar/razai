@@ -953,6 +953,102 @@ export class Ledger {
     await this.putEvent({ type: 'REDIRECT_DECLINED', actor: args.volunteerId, bundleId: args.bundleId });
   }
 
+  // ---------------------------------------------------------------- reads
+
+  async snapshot(): Promise<Snapshot> {
+    const items: Record<string, unknown>[] = [];
+    let ExclusiveStartKey: Record<string, unknown> | undefined;
+    do {
+      const res = await this.doc.send(
+        new QueryCommand({
+          TableName: this.table,
+          IndexName: GSI1,
+          KeyConditionExpression: 'GSI1PK = :pk',
+          ExpressionAttributeValues: { ':pk': `DRIVE#${this.driveId}` },
+          ExclusiveStartKey,
+        }),
+      );
+      items.push(...((res.Items ?? []) as Record<string, unknown>[]));
+      ExclusiveStartKey = res.LastEvaluatedKey;
+    } while (ExclusiveStartKey);
+
+    const snap: Snapshot = {
+      driveId: this.driveId,
+      shelters: [],
+      needs: [],
+      points: [],
+      volunteers: [],
+      bundles: [],
+      suggestions: [],
+      totals: { driveId: this.driveId, donated: {} },
+      takenAt: this.now(),
+    };
+    for (const it of items) {
+      switch (it.kind) {
+        case 'shelter': snap.shelters.push(strip(it)); break;
+        case 'need': snap.needs.push(strip(it)); break;
+        case 'point': snap.points.push(strip(it)); break;
+        case 'volunteer': snap.volunteers.push(strip(it)); break;
+        case 'bundle': snap.bundles.push(publicBundle(strip(it))); break;
+        case 'suggestion': snap.suggestions.push(strip(it)); break;
+        case 'totals': snap.totals = strip<DriveTotals>(it); break;
+      }
+    }
+    return snap;
+  }
+
+  async events(limit = 50): Promise<LedgerEvent[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.table,
+        IndexName: GSI1,
+        KeyConditionExpression: 'GSI1PK = :pk',
+        ExpressionAttributeValues: { ':pk': `FEED#${this.driveId}` },
+        ScanIndexForward: false,
+        Limit: limit,
+      }),
+    );
+    return (res.Items ?? []).map((i) => strip<LedgerEvent>(i));
+  }
+
+  /** History of one bundle, oldest first. */
+  async bundleHistory(bundleId: string): Promise<LedgerEvent[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :evt)',
+        ExpressionAttributeValues: { ':pk': `BUNDLE#${bundleId}`, ':evt': 'EVT#' },
+      }),
+    );
+    return (res.Items ?? []).map((i) => strip<LedgerEvent>(i));
+  }
+
+  /** Runs heading to a shelter, with their one-time codes. Only the shelter's caretaker may call this. */
+  async incomingFor(shelterId: string): Promise<Incoming[]> {
+    const res = await this.doc.send(
+      new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :p)',
+        ExpressionAttributeValues: { ':pk': `SHELTER#${shelterId}`, ':p': 'INCOMING#' },
+      }),
+    );
+    return (res.Items ?? []).map((i) => strip<Incoming>(i));
+  }
+
+  async volunteerName(id: string): Promise<string | undefined> {
+    return (await this.get<Volunteer>(K.volunteer(id)))?.name;
+  }
+
+  async getBundle(id: string): Promise<Bundle | undefined> {
+    const b = await this.get<Bundle>(K.bundle(id));
+    return b ? publicBundle(b) : undefined;
+  }
+
+  /** Donor email for the delivery receipt. Never returned by snapshot or getBundle. */
+  async donorEmailFor(bundleId: string): Promise<string | undefined> {
+    return (await this.get<Bundle>(K.bundle(bundleId)))?.donorEmail;
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
