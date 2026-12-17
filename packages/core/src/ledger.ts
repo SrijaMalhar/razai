@@ -231,6 +231,105 @@ export class Ledger {
     }
   }
 
+  // ---------------------------------------------------------------- intake
+
+  async logBundle(args: {
+    id?: string;
+    pointId: string;
+    item: Item;
+    qty: number;
+    actor: string;
+    donorEmail?: string;
+    seeded?: boolean;
+    requestId?: string;
+  }): Promise<Bundle> {
+    if (!ITEMS.includes(args.item)) throw new RazaiError('INVALID_INPUT', `Unknown item ${args.item}`);
+    if (!Number.isInteger(args.qty) || args.qty < 1 || args.qty > 200) {
+      throw new RazaiError('INVALID_INPUT', 'A bundle holds 1 to 200 items');
+    }
+    if (args.donorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(args.donorEmail)) {
+      throw new RazaiError('INVALID_INPUT', 'Donor email does not look right');
+    }
+    await this.mustGet<CollectionPoint>(K.point(args.pointId), 'Collection point');
+    const now = this.now();
+    const bundle: Bundle = {
+      id: args.id ?? shortId('B'),
+      driveId: this.driveId,
+      pointId: args.pointId,
+      item: args.item,
+      qty: args.qty,
+      state: 'AVAILABLE',
+      donorEmail: args.donorEmail,
+      createdAt: now,
+      version: 1,
+      seeded: args.seeded ?? false,
+    };
+    try {
+      await this.transact(
+        [
+          {
+            label: 'bundle',
+            item: {
+              Put: {
+                TableName: this.table,
+                Item: { ...K.bundle(bundle.id), ...K.driveIndex(this.driveId, `BUNDLE#${bundle.id}`), kind: 'bundle', ...bundle },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            onConditionFail: 'INVALID_INPUT',
+          },
+          {
+            label: 'totals',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.totals(this.driveId),
+                UpdateExpression: 'SET kind = :kind, driveId = :d, GSI1PK = :gpk, GSI1SK = :gsk, donated.#item = if_not_exists(donated.#item, :zero) + :q',
+                ExpressionAttributeNames: { '#item': args.item },
+                ExpressionAttributeValues: {
+                  ':kind': 'totals',
+                  ':d': this.driveId,
+                  ':gpk': `DRIVE#${this.driveId}`,
+                  ':gsk': 'TOTALS',
+                  ':zero': 0,
+                  ':q': args.qty,
+                },
+                // The donated map must exist before a nested SET works.
+                ConditionExpression: 'attribute_exists(donated)',
+              },
+            },
+            onConditionFail: 'NOT_FOUND',
+          },
+          this.eventPart({ type: 'BUNDLE_LOGGED', actor: args.actor, bundleId: bundle.id, item: bundle.item, qty: bundle.qty }),
+        ],
+        args.requestId ? { key: `logBundle:${args.requestId}`, result: bundle } : undefined,
+      );
+    } catch (e) {
+      if (e instanceof IdempotentReplay) return e.result as Bundle;
+      if (e instanceof RazaiError && e.code === 'NOT_FOUND') {
+        await this.ensureTotals();
+        return this.logBundle({ ...args, id: bundle.id });
+      }
+      if (e instanceof RazaiError && e.code === 'INVALID_INPUT') throw new RazaiError('INVALID_INPUT', `Bundle ${bundle.id} already exists`);
+      throw e;
+    }
+    return bundle;
+  }
+
+  private async ensureTotals(): Promise<void> {
+    try {
+      await this.doc.send(
+        new PutCommand({
+          TableName: this.table,
+          Item: { ...K.totals(this.driveId), ...K.driveIndex(this.driveId, 'TOTALS'), kind: 'totals', driveId: this.driveId, donated: {} },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        }),
+      );
+    } catch (e) {
+      if (!isConditionalFail(e)) throw e;
+    }
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
