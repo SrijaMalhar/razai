@@ -2,7 +2,9 @@ import { defineBackend } from '@aws-amplify/backend';
 import { Duration, Names, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { AttributeType, BillingMode, ProjectionType, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
-import { FilterCriteria, FilterRule, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { FilterCriteria, FilterRule, FunctionUrl, FunctionUrlAuthType, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { CfnScheduleGroup } from 'aws-cdk-lib/aws-scheduler';
 import { Topic } from 'aws-cdk-lib/aws-sns';
@@ -11,14 +13,18 @@ import { data } from './data/resource';
 import { rpc } from './functions/rpc/resource';
 import { stream } from './functions/stream/resource';
 import { expire } from './functions/expire/resource';
+import { telegram } from './functions/telegram/resource';
+import { voice } from './functions/voice/resource';
 
-const backend = defineBackend({ auth, data, rpc, stream, expire });
+const backend = defineBackend({ auth, data, rpc, stream, expire, telegram, voice });
 
 // Everything below lives in the data stack, next to the API and the three functions.
 const stack = backend.data.stack;
 const rpcFn = backend.rpc.resources.lambda;
 const streamFn = backend.stream.resources.lambda;
 const expireFn = backend.expire.resources.lambda;
+const telegramFn = backend.telegram.resources.lambda;
+const voiceFn = backend.voice.resources.lambda;
 
 // ------------------------------------------------------------------ the ledger table
 // Same layout as packages/core/src/table.ts (used locally and in tests).
@@ -38,8 +44,8 @@ table.addGlobalSecondaryIndex({
   projectionType: ProjectionType.ALL,
 });
 
-for (const fn of [rpcFn, streamFn, expireFn]) table.grantReadWriteData(fn);
-for (const f of [backend.rpc, backend.stream, backend.expire]) f.addEnvironment('RAZAI_TABLE', table.tableName);
+for (const fn of [rpcFn, streamFn, expireFn, telegramFn, voiceFn]) table.grantReadWriteData(fn);
+for (const f of [backend.rpc, backend.stream, backend.expire, backend.telegram, backend.voice]) f.addEnvironment('RAZAI_TABLE', table.tableName);
 
 // ------------------------------------------------------------------ 20-minute holds: one EventBridge schedule per claim
 const groupName = `razai-holds-${Names.uniqueResourceName(stack, { maxLength: 40 }).toLowerCase()}`.slice(0, 64);
@@ -82,10 +88,55 @@ rpcFn.addToRolePolicy(new PolicyStatement({ actions: ['sns:Subscribe'], resource
 backend.rpc.addEnvironment('RECEIPTS_TOPIC_ARN', receipts.topicArn);
 backend.stream.addEnvironment('RECEIPTS_TOPIC_ARN', receipts.topicArn);
 
-// ------------------------------------------------------------------ for the seed script
+// ------------------------------------------------------------------ Hindi voice notes over Telegram
+// Bot token: created empty here, filled in by `npm run telegram:setup` on your own machine. Never in the repo.
+const botSecret = new Secret(stack, 'TelegramBot', {
+  description: 'Razai Telegram bot: botToken (set by scripts/telegram-setup.ts) and webhookSecret (generated)',
+  generateSecretString: {
+    secretStringTemplate: JSON.stringify({ botToken: '' }),
+    generateStringKey: 'webhookSecret',
+    excludePunctuation: true,
+    passwordLength: 40,
+  },
+});
+for (const [fn, f] of [[telegramFn, backend.telegram], [voiceFn, backend.voice], [rpcFn, backend.rpc]] as const) {
+  botSecret.grantRead(fn);
+  f.addEnvironment('TELEGRAM_SECRET_ARN', botSecret.secretArn);
+}
+
+const webhook = new FunctionUrl(stack, 'TelegramWebhook', { function: telegramFn, authType: FunctionUrlAuthType.NONE });
+voiceFn.grantInvoke(telegramFn);
+backend.telegram.addEnvironment('VOICE_FUNCTION_NAME', voiceFn.functionName);
+
+// Voice notes sit here only while Transcribe reads them; the function deletes them, and anything left expires in a day.
+const voiceBucket = new Bucket(stack, 'VoiceNotes', {
+  blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+  encryption: BucketEncryption.S3_MANAGED,
+  enforceSSL: true,
+  lifecycleRules: [{ expiration: Duration.days(1) }],
+  removalPolicy: RemovalPolicy.DESTROY,
+  autoDeleteObjects: true,
+});
+voiceBucket.grantReadWrite(voiceFn);
+backend.voice.addEnvironment('VOICE_BUCKET', voiceBucket.bucketName);
+voiceFn.addToRolePolicy(new PolicyStatement({ actions: ['transcribe:StartTranscriptionJob', 'transcribe:GetTranscriptionJob'], resources: ['*'] }));
+voiceFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+    resources: [
+      `arn:${stack.partition}:bedrock:${stack.region}:${stack.account}:inference-profile/global.amazon.nova-2-lite-v1:0`,
+      `arn:${stack.partition}:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0`,
+      `arn:${stack.partition}:bedrock:::foundation-model/amazon.nova-2-lite-v1:0`,
+    ],
+  }),
+);
+
+// ------------------------------------------------------------------ for the seed and Telegram setup scripts
 backend.addOutput({
   custom: {
     ledgerTable: table.tableName,
     region: Stack.of(table).region,
+    telegramWebhookUrl: webhook.url,
+    telegramSecretArn: botSecret.secretArn,
   },
 });
