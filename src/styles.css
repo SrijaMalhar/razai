@@ -317,3 +317,10 @@ label.field input, label.field select {
 /* ---------- telegram link card */
 .card.tg { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .card.tg code { background: #eef2f7; padding: 1px 6px; border-radius: 6px; }
+
+/* ---------- rush test */
+.rush .rush-result { border-top: 1px solid var(--line); padding-top: 10px; }
+.rush .big { font-size: 22px; font-weight: 750; margin-bottom: 6px; }
+.rush ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.okmark { color: #1f8a4c; font-weight: 800; margin-right: 4px; }
+.badmark { color: #c0392b; font-weight: 800; margin-right: 4px; }
