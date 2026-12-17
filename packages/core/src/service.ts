@@ -1,0 +1,197 @@
+import type { Ledger } from './ledger.js';
+import type { ForecastProvider } from './forecast.js';
+import { RazaiError } from './errors.js';
+import { checkBalance } from './balance.js';
+import { detectEscalations } from './escalations.js';
+import { rankNeeds, suggestRuns } from './priority.js';
+import { ITEMS, type Item, type Role } from './types.js';
+
+export interface Caller {
+  userId: string;
+  role: Role;
+  name: string;
+  /** Caretakers only. */
+  shelterId?: string;
+}
+
+export interface ChangeNotice {
+  driveId: string;
+  kind: string;
+  at: string;
+  bundleId?: string;
+  shelterId?: string;
+}
+
+export interface ServiceDeps {
+  ledger: Ledger;
+  forecasts: ForecastProvider;
+  /** Tell every open screen that something changed. AppSync subscription in the cloud, SSE locally. */
+  publish: (c: ChangeNotice) => Promise<void>;
+  now?: () => Date;
+}
+
+type Handler = (input: Record<string, unknown>, caller: Caller) => Promise<unknown>;
+
+// ---- tiny input validation, so bad input fails with a clear message before it reaches DynamoDB
+
+function str(input: Record<string, unknown>, key: string, max = 64): string {
+  const v = input[key];
+  if (typeof v !== 'string' || v.trim() === '' || v.length > max) throw new RazaiError('INVALID_INPUT', `${key} is required`);
+  return v.trim();
+}
+function optStr(input: Record<string, unknown>, key: string, max = 200): string | undefined {
+  const v = input[key];
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || v.length > max) throw new RazaiError('INVALID_INPUT', `${key} must be text`);
+  return v.trim();
+}
+function int(input: Record<string, unknown>, key: string, min: number, max: number): number {
+  const v = input[key];
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) {
+    throw new RazaiError('INVALID_INPUT', `${key} must be a whole number from ${min} to ${max}`);
+  }
+  return v;
+}
+function item(input: Record<string, unknown>): Item {
+  const v = input.item;
+  if (typeof v !== 'string' || !(ITEMS as readonly string[]).includes(v)) throw new RazaiError('INVALID_INPUT', 'Unknown item');
+  return v as Item;
+}
+function optPoint(input: Record<string, unknown>): { lat: number; lng: number } | undefined {
+  const v = input.from as { lat?: unknown; lng?: unknown } | undefined;
+  if (!v) return undefined;
+  if (typeof v.lat !== 'number' || typeof v.lng !== 'number' || Math.abs(v.lat) > 90 || Math.abs(v.lng) > 180) {
+    throw new RazaiError('INVALID_INPUT', 'from must be {lat, lng}');
+  }
+  return { lat: v.lat, lng: v.lng };
+}
+
+function requireRole(caller: Caller, ...roles: Role[]) {
+  if (!roles.includes(caller.role)) throw new RazaiError('NOT_HOLDER', `Only a ${roles.join(' or ')} can do this`);
+}
+
+/** A caretaker can only act for their own shelter; a coordinator for any. */
+function shelterFor(caller: Caller, input: Record<string, unknown>): string {
+  if (caller.role === 'caretaker') {
+    if (!caller.shelterId) throw new RazaiError('NOT_HOLDER', 'Your account is not linked to a shelter yet');
+    return caller.shelterId;
+  }
+  requireRole(caller, 'coordinator');
+  return str(input, 'shelterId');
+}
+
+export class RazaiService {
+  private readonly ops: Record<string, { write: boolean; run: Handler }>;
+
+  constructor(private readonly deps: ServiceDeps) {
+    const L = deps.ledger;
+    this.ops = {
+      // ------------------------------------------------------------ reads
+      dashboard: {
+        write: false,
+        run: async (_input, caller) => {
+          const snap = await L.snapshot();
+          const forecasts = await deps.forecasts.get(snap.shelters);
+          const now = this.now();
+          const visibleSnap =
+            caller.role === 'coordinator'
+              ? snap
+              : // Volunteers and caretakers don't need other volunteers' names or every suggestion.
+                { ...snap, suggestions: snap.suggestions.filter((s) => s.volunteerId === caller.userId) };
+          return {
+            snapshot: visibleSnap,
+            balance: checkBalance(snap),
+            priorities: rankNeeds({ shelters: snap.shelters, needs: snap.needs, points: snap.points, now, forecasts }),
+            escalations: caller.role === 'coordinator' ? detectEscalations(snap, now, forecasts) : [],
+            forecasts,
+            events: caller.role === 'coordinator' ? await L.events(40) : [],
+            now,
+          };
+        },
+      },
+      myRuns: {
+        write: false,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          await L.ensureVolunteer(caller.userId, caller.name);
+          const snap = await L.snapshot();
+          const forecasts = await deps.forecasts.get(snap.shelters);
+          const active = snap.bundles.find(
+            (b) => b.holderId === caller.userId && (b.state === 'RESERVED' || b.state === 'IN_TRANSIT'),
+          );
+          return {
+            active,
+            activeShelter: active ? snap.shelters.find((s) => s.id === active.shelterId) : undefined,
+            activePoint: active ? snap.points.find((p) => p.id === active.pointId) : undefined,
+            redirects: snap.suggestions.filter((s) => s.volunteerId === caller.userId && s.status === 'OPEN'),
+            options: active
+              ? []
+              : suggestRuns({
+                  from: optPoint(input),
+                  bundles: snap.bundles,
+                  points: snap.points,
+                  shelters: snap.shelters,
+                  needs: snap.needs,
+                  now: this.now(),
+                  forecasts,
+                  limit: 3,
+                }),
+            shelters: snap.shelters,
+            points: snap.points,
+          };
+        },
+      },
+      incoming: {
+        write: false,
+        run: async (input, caller) => {
+          const shelterId = shelterFor(caller, input);
+          const snap = await L.snapshot();
+          return {
+            shelter: snap.shelters.find((s) => s.id === shelterId),
+            needs: snap.needs.filter((n) => n.shelterId === shelterId),
+            incoming: await L.incomingFor(shelterId),
+          };
+        },
+      },
+      bundleHistory: {
+        write: false,
+        run: async (input, caller) => {
+          requireRole(caller, 'coordinator');
+          return L.bundleHistory(str(input, 'bundleId'));
+        },
+      },
+
+    };
+  }
+
+  private now(): string {
+    return (this.deps.now ?? (() => new Date()))().toISOString();
+  }
+
+  get operations(): string[] {
+    return Object.keys(this.ops);
+  }
+
+  async call(op: string, input: unknown, caller: Caller): Promise<unknown> {
+    const entry = this.ops[op];
+    if (!entry) throw new RazaiError('INVALID_INPUT', `Unknown operation ${op}`);
+    const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    const result = await entry.run(args, caller);
+    if (entry.write) {
+      await this.deps.publish({
+        driveId: this.deps.ledger.driveId,
+        kind: op,
+        at: this.now(),
+        bundleId: typeof args.bundleId === 'string' ? args.bundleId : undefined,
+        shelterId: typeof args.shelterId === 'string' ? args.shelterId : caller.shelterId,
+      });
+    }
+    return result;
+  }
+}
+
+/** Errors the client may show as-is. Anything else is logged and reported as a generic failure. */
+export function toClientError(e: unknown): { code: string; message: string; detail?: unknown } {
+  if (e instanceof RazaiError) return { code: e.code, message: e.message, detail: e.detail?.holderId ? { holderId: e.detail.holderId } : undefined };
+  return { code: 'INTERNAL', message: 'Something went wrong on our side. Refresh to see the latest state.' };
+}
