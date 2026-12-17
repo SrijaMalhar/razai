@@ -1044,6 +1044,10 @@ export class Ledger {
     return (res.Items ?? []).map((i) => strip<Incoming>(i));
   }
 
+  async shelterName(id: string): Promise<string | undefined> {
+    return (await this.get<Shelter>(K.shelter(id)))?.name;
+  }
+
   async volunteerName(id: string): Promise<string | undefined> {
     return (await this.get<Volunteer>(K.volunteer(id)))?.name;
   }
