@@ -23,6 +23,7 @@
     "./types": "./src/types.ts",
     "./priority": "./src/priority.ts",
     "./balance": "./src/balance.ts",
-    "./escalations": "./src/escalations.ts"
+    "./escalations": "./src/escalations.ts",
+    "./rush": "./src/rush.ts"
   }
 }
