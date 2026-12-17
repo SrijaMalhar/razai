@@ -1,0 +1,11 @@
+{
+  "name": "razai",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test -w @razai/core",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

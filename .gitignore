@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.ddb/
+.env
+.env.local
+amplify_outputs.json
+.amplify/
+coverage/
+*.log
