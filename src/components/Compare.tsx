@@ -15,17 +15,19 @@ export function Compare({ shelters }: { shelters: Shelter[] }) {
       <div className="cmp-big num">{r.metPct}%</div>
       <div className="faint">of tonight's need covered</div>
       <ul>
-        <li><b className="num">{r.missed}</b> needs got nothing</li>
+        <li><b className="num">{r.missed}</b> {r.missed === 1 ? 'need' : 'needs'} got nothing</li>
         <li><b className="num">{r.overDelivered}</b> items beyond what was asked</li>
-        <li><b className="num">{r.wastedTrips}</b> wasted trips</li>
+        <li><b className="num">{r.wastedTrips}</b> wasted {r.wastedTrips === 1 ? 'trip' : 'trips'}</li>
       </ul>
       <div className="cmp-bars">
         {r.perNeed.map((n) => (
           <div key={`${n.shelterId}${n.item}`} className="cmp-bar" title={`${name(n.shelterId)}, ${ITEM_LABEL[n.item]}: ${n.delivered} of ${n.needed}`}>
-            <span className="cmp-label">{name(n.shelterId)} · {ITEM_LABEL[n.item].toLowerCase()}</span>
+            <span className="cmp-label">
+              {name(n.shelterId)} · {ITEM_LABEL[n.item].toLowerCase()}
+              {n.delivered > n.needed && <span className="cmp-over"> +{n.delivered - n.needed} extra</span>}
+            </span>
             <span className="cmp-track">
               <span className="cmp-fill" style={{ width: `${Math.min(100, (n.delivered / n.needed) * 100)}%` }} />
-              {n.delivered > n.needed && <span className="cmp-over">+{n.delivered - n.needed}</span>}
             </span>
           </div>
         ))}
