@@ -1,0 +1,100 @@
+// Domain types for Razai. Everything here is shelter-level or bundle-level:
+// we never store anything about the people who receive the blankets.
+
+export const ITEMS = ['BLANKET', 'JACKET_ADULT', 'JACKET_CHILD', 'THERMAL'] as const;
+export type Item = (typeof ITEMS)[number];
+
+export const ITEM_LABEL: Record<Item, string> = {
+  BLANKET: 'Blankets',
+  JACKET_ADULT: 'Adult jackets',
+  JACKET_CHILD: "Children's jackets",
+  THERMAL: 'Thermals',
+};
+
+/**
+ * Bundle lifecycle.
+ *   AVAILABLE  -> RESERVED (claim, 20 min hold)
+ *   RESERVED   -> AVAILABLE (hold expired or released)
+ *   RESERVED   -> IN_TRANSIT (QR scanned at pickup)
+ *   IN_TRANSIT -> VERIFIED (volunteer enters the caretaker's one-time code)
+ *   IN_TRANSIT -> HANDED_OVER (no code available; caretaker confirms later)
+ *   HANDED_OVER -> VERIFIED (caretaker confirms in their portal)
+ * Only VERIFIED counts as impact.
+ */
+export const BUNDLE_STATES = ['AVAILABLE', 'RESERVED', 'IN_TRANSIT', 'HANDED_OVER', 'VERIFIED'] as const;
+export type BundleState = (typeof BUNDLE_STATES)[number];
+
+export interface Shelter {
+  id: string;
+  driveId: string;
+  name: string;
+  area: string;
+  lat: number;
+  lng: number;
+  capacity: number;
+  /** People staying tonight, as reported by the caretaker. Aggregate only. */
+  occupancy: number;
+  hasChildren: boolean;
+  hasElderly: boolean;
+  seeded: boolean;
+}
+
+export interface Need {
+  shelterId: string;
+  item: Item;
+  /** What the shelter asked for, in items. */
+  requested: number;
+  /** Items in bundles reserved, in transit or handed over towards this shelter. */
+  pledged: number;
+  /** Items verified as received. */
+  received: number;
+  /** requested - pledged - received. Kept as its own attribute so DynamoDB can guard it. Negative = over-pledged. */
+  remaining: number;
+  /** When a caretaker last confirmed this need was still accurate. */
+  confirmedAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface CollectionPoint {
+  id: string;
+  driveId: string;
+  name: string;
+  lat: number;
+  lng: number;
+  seeded: boolean;
+}
+
+export interface Volunteer {
+  id: string;
+  driveId: string;
+  name: string;
+  activeBundleId?: string;
+  seeded: boolean;
+}
+
+export interface Bundle {
+  id: string;
+  driveId: string;
+  pointId: string;
+  item: Item;
+  qty: number;
+  state: BundleState;
+  holderId?: string;
+  shelterId?: string;
+  holdExpiresAt?: string;
+  reservedAt?: string;
+  pickedUpAt?: string;
+  /** Pickup time + estimated ride + 20 min. Past this, the coordinator is asked to check on the volunteer. */
+  expectedBy?: string;
+  handedOverAt?: string;
+  verifiedAt?: string;
+  codeHash?: string;
+  codeSalt?: string;
+  codeAttempts?: number;
+  donorEmail?: string;
+  createdAt: string;
+  version: number;
+  seeded: boolean;
+}
+
