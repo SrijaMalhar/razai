@@ -196,7 +196,15 @@ export class RazaiService {
             requested: int(input, 'requested', 0, 5000),
             actor: caller.userId,
             requestId: optStr(input, 'requestId'),
+            via: input.via === 'voice' ? 'by voice note' : undefined,
           });
+        },
+      },
+      telegramLinkCode: {
+        write: true,
+        run: async (_input, caller) => {
+          requireRole(caller, 'caretaker');
+          return L.createLinkCode(caller.userId);
         },
       },
       reconfirmNeed: {
