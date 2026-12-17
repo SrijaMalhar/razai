@@ -32,6 +32,8 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
   Amazon Transcribe, read by a Strands agent on Amazon Bedrock (Nova 2 Lite), and turned into
   "कंबल (Blankets): 40 → 60 · Yes / No". Nothing changes until the caretaker taps Yes. If the model is
   unavailable, a keyword parser takes over and says so.
+- **हिंदी or English.** Volunteers and caretakers can switch their phone screen to Hindi with one tap, including
+  the priority reasons and the server's messages ("Ravi ने अभी-अभी यह ले लिया"). The coordinator screen is English.
 - **Works on a weak signal.** A volunteer who loses signal can still record the pickup scan, the shelter's
   code or a hand-over. The phone keeps each step with the request id it was first tried with and sends it when
   the connection returns; the ledger recognises a repeated request id, so nothing is applied twice. Claims are
@@ -127,8 +129,8 @@ npm test
 
 37 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
 12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test and the
-Hindi keyword parser. `npm test` also runs 8 tests for the volunteer's offline outbox (on their own:
-`npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
+Hindi keyword parser. `npm test` also runs 13 web tests for the volunteer's offline outbox and the Hindi
+screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
 
 ## What is real and what is demo
 
