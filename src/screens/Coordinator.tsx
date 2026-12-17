@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import type { Snapshot } from '@razai/core/types';
+import type { BalanceReport } from '@razai/core/balance';
+import type { Priority, Forecast } from '@razai/core/priority';
+import type { Escalation } from '@razai/core/escalations';
+import type { LedgerEvent } from '@razai/core/types';
+import { useLive } from '../api/useLive';
+import { LedgerStrip } from '../components/LedgerStrip';
+import { MapView } from '../components/MapView';
+import { PriorityList } from '../components/PriorityList';
+import { Escalations } from '../components/Escalations';
+import { EventFeed } from '../components/EventFeed';
+import { IntakeForm } from '../components/IntakeForm';
+
+export interface Dashboard {
+  snapshot: Snapshot;
+  balance: BalanceReport;
+  priorities: Priority[];
+  escalations: Escalation[];
+  forecasts: Record<string, Forecast | undefined>;
+  events: LedgerEvent[];
+  now: string;
+}
+
+function WeatherNote({ forecasts }: { forecasts: Record<string, Forecast | undefined> }) {
+  const list = Object.values(forecasts).filter(Boolean) as Forecast[];
+  if (!list.length) return <span className="pill frost">Forecast unavailable: cold not counted</span>;
+  const low = Math.min(...list.map((f) => f.minTempC));
+  const seeded = list.some((f) => f.source === 'seeded');
+  return (
+    <span className={`pill ${seeded ? 'demo' : ''}`} title={seeded ? 'Seeded forecast for an offline demo' : 'Live forecast from Open-Meteo'}>
+      Tonight's low {low}°C · {seeded ? 'seeded forecast' : 'Open-Meteo'}
+    </span>
+  );
+}
+
+export function Coordinator() {
+  const { data, error, loading } = useLive<Dashboard>('dashboard');
+  const [tab, setTab] = useState<'watch' | 'intake'>('watch');
+  if (loading && !data) return <div className="empty">Loading the drive…</div>;
+  if (error && !data) return <div className="phone"><div className="error">{error.message}</div></div>;
+  if (!data) return null;
+  const { snapshot: s } = data;
+  return (
+    <div className="coord">
+      <LedgerStrip balance={data.balance} />
+      <div className="pane">
+        <div className="spread" style={{ marginBottom: 10 }}>
+          <h2>Who needs help most</h2>
+          <WeatherNote forecasts={data.forecasts} />
+        </div>
+        <PriorityList priorities={data.priorities} shelters={s.shelters} needs={s.needs} />
+      </div>
+      <div className="map">
+        <MapView shelters={s.shelters} points={s.points} bundles={s.bundles} priorities={data.priorities} />
+        <div className="legend">
+          <div><i className="sq" />Collection point (items ready)</div>
+          <div><i className="dot" />Shelter (priority score)</div>
+          <div><i className="dash" />Reserved run</div>
+          <div><i className="solid" />On the way</div>
+        </div>
+      </div>
+      <div className="pane col" style={{ gap: 14 }}>
+        <div className="row">
+          <button className={`btn small ${tab === 'watch' ? '' : 'ghost'}`} onClick={() => setTab('watch')}>Needs attention</button>
+          <button className={`btn small ${tab === 'intake' ? '' : 'ghost'}`} onClick={() => setTab('intake')}>Log donations</button>
+        </div>
+        {tab === 'watch' ? (
+          <>
+            <div className="card">
+              <div className="section-title">Needs attention</div>
+              <Escalations items={data.escalations} />
+            </div>
+            <div className="card">
+              <div className="section-title">What just happened</div>
+              <EventFeed events={data.events} shelters={s.shelters} volunteers={s.volunteers} />
+            </div>
+          </>
+        ) : (
+          <div className="card">
+            <div className="section-title">Log a bundle</div>
+            <IntakeForm points={s.points} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
