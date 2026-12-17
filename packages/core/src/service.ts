@@ -87,6 +87,10 @@ export class RazaiService {
     const L = deps.ledger;
     this.ops = {
       // ------------------------------------------------------------ reads
+      me: {
+        write: false,
+        run: async (_input, caller) => caller,
+      },
       dashboard: {
         write: false,
         run: async (_input, caller) => {
@@ -166,11 +170,15 @@ export class RazaiService {
         write: true,
         run: async (input, caller) => {
           requireRole(caller, 'coordinator');
+          const donorEmail = optStr(input, 'donorEmail', 254)?.trim() || undefined;
+          if (donorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donorEmail)) {
+            throw new RazaiError('INVALID_INPUT', 'That donor email does not look right');
+          }
           return L.logBundle({
             pointId: str(input, 'pointId'),
             item: item(input),
             qty: int(input, 'qty', 1, 200),
-            donorEmail: optStr(input, 'donorEmail', 254),
+            donorEmail,
             actor: caller.userId,
             requestId: str(input, 'requestId'),
           });
@@ -284,6 +292,11 @@ export class RazaiService {
 
   get operations(): string[] {
     return Object.keys(this.ops);
+  }
+
+  /** Writes must arrive as GraphQL mutations, reads as queries. */
+  isWrite(op: string): boolean | undefined {
+    return this.ops[op]?.write;
   }
 
   async call(op: string, input: unknown, caller: Caller): Promise<unknown> {
