@@ -10,7 +10,8 @@
     "dev": "vite",
     "dev:api": "npm start -w @razai/local",
     "build": "tsc -p tsconfig.json && vite build",
-    "test": "npm test -w @razai/core",
+    "test": "npm test -w @razai/core && npm run test:web",
+    "test:web": "vitest run src",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local",
     "seed:cloud": "tsx scripts/seed-cloud.ts",
     "seed": "npm run seed -w @razai/local",
@@ -56,6 +57,7 @@
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }
