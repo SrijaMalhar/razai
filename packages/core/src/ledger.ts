@@ -150,6 +150,87 @@ export class Ledger {
     await this.doc.send(new PutCommand({ TableName: this.table, Item: { ...K.user(p.userId), kind: 'profile', ...p } }));
   }
 
+  // ---------------------------------------------------------------- needs
+
+  /**
+   * Caretaker sets how many of an item the shelter still wants in total (including what is already on its way
+   * or received). Optimistic locking on `version` means two caretakers editing at once can't overwrite each other.
+   * Returns the need; a negative `remaining` means bundles already pledged now exceed the need.
+   */
+  async setNeed(args: { shelterId: string; item: Item; requested: number; actor: string; requestId?: string }): Promise<Need> {
+    const { shelterId, item, requested, actor } = args;
+    if (!Number.isInteger(requested) || requested < 0 || requested > 5000) {
+      throw new RazaiError('INVALID_INPUT', 'Requested quantity must be a whole number from 0 to 5000');
+    }
+    await this.mustGet<Shelter>(K.shelter(shelterId), 'Shelter');
+    for (let attempt = 0; attempt < this.maxConflictRetries; attempt++) {
+      const existing = await this.get<Need>(K.need(shelterId, item));
+      const now = this.now();
+      const pledged = existing?.pledged ?? 0;
+      const received = existing?.received ?? 0;
+      const need: Need = {
+        shelterId,
+        item,
+        requested,
+        pledged,
+        received,
+        remaining: requested - pledged - received,
+        confirmedAt: now,
+        updatedAt: now,
+        version: (existing?.version ?? 0) + 1,
+      };
+      try {
+        await this.transact(
+          [
+            {
+              label: 'need',
+              item: {
+                Put: {
+                  TableName: this.table,
+                  Item: { ...K.need(shelterId, item), ...K.driveIndex(this.driveId, `NEED#${shelterId}#${item}`), kind: 'need', ...need },
+                  ConditionExpression: existing ? 'version = :v' : 'attribute_not_exists(PK)',
+                  ExpressionAttributeValues: existing ? { ':v': existing.version } : undefined,
+                },
+              },
+              onConditionFail: 'STALE_WRITE',
+            },
+            this.eventPart({ type: 'NEED_SET', actor, shelterId, item, qty: requested, detail: `was ${existing?.requested ?? 0}` }),
+          ],
+          args.requestId ? { key: `setNeed:${args.requestId}`, result: need } : undefined,
+        );
+        return need;
+      } catch (e) {
+        // Someone else changed the need between our read and write (a claim, a delivery, another caretaker). Re-read and retry.
+        if (e instanceof RazaiError && e.code === 'STALE_WRITE') continue;
+        if (e instanceof IdempotentReplay) return e.result as Need;
+        throw e;
+      }
+    }
+    throw new RazaiError('BUSY_RETRY', 'The need kept changing while saving. Try again.');
+  }
+
+  /** One-tap "yes, still need this" from the caretaker. Refreshes freshness without changing quantities. */
+  async reconfirmNeed(args: { shelterId: string; item: Item; actor: string }): Promise<Need> {
+    const now = this.now();
+    try {
+      const res = await this.doc.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: K.need(args.shelterId, args.item),
+          UpdateExpression: 'SET confirmedAt = :now',
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: { ':now': now },
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      await this.putEvent({ type: 'NEED_RECONFIRMED', actor: args.actor, shelterId: args.shelterId, item: args.item });
+      return strip<Need>(res.Attributes ?? {});
+    } catch (e) {
+      if (isConditionalFail(e)) throw new RazaiError('NOT_FOUND', 'That shelter has not asked for this item');
+      throw e;
+    }
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
