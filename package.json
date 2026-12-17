@@ -14,7 +14,9 @@
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local",
     "seed:cloud": "tsx scripts/seed-cloud.ts",
     "seed": "npm run seed -w @razai/local",
-    "sandbox": "ampx sandbox"
+    "sandbox": "ampx sandbox",
+    "telegram:setup": "tsx scripts/telegram-setup.ts",
+    "test:voice": "tsx scripts/voice-e2e.ts"
   },
   "engines": {
     "node": ">=20"
