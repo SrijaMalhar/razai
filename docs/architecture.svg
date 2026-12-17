@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 940" width="1600" height="940" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif">
+<title>How Razai runs on AWS</title>
+<defs><marker id="a-d98a1f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#d98a1f"/></marker><marker id="s-d98a1f" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#d98a1f"/></marker><marker id="a-2f6fae" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#2f6fae"/></marker><marker id="s-2f6fae" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#2f6fae"/></marker><marker id="a-fdf3e4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#fdf3e4"/></marker><marker id="s-fdf3e4" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#fdf3e4"/></marker><marker id="a-23845a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#23845a"/></marker><marker id="s-23845a" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#23845a"/></marker><marker id="a-142235" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#142235"/></marker><marker id="s-142235" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#142235"/></marker><marker id="a-e6f0fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#e6f0fa"/></marker><marker id="s-e6f0fa" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#e6f0fa"/></marker><marker id="a-e3f4ec" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#e3f4ec"/></marker><marker id="s-e3f4ec" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#e3f4ec"/></marker><marker id="a-0f1b2d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#0f1b2d"/></marker><marker id="s-0f1b2d" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#0f1b2d"/></marker><marker id="a-4a5a70" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#4a5a70"/></marker><marker id="s-4a5a70" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#4a5a70"/></marker><marker id="a-f4f7fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#f4f7fb"/></marker><marker id="s-f4f7fb" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#f4f7fb"/></marker><marker id="a-d5dde8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#d5dde8"/></marker><marker id="s-d5dde8" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#d5dde8"/></marker><marker id="a-6b7a90" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#6b7a90"/></marker><marker id="s-6b7a90" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#6b7a90"/></marker><marker id="a-7b8aa0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#7b8aa0"/></marker><marker id="s-7b8aa0" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,1 L1,5 L10,9 z" fill="#7b8aa0"/></marker></defs>
+<rect width="1600" height="940" fill="#ffffff"/>
+<text x="40" y="52" font-size="26" fill="#0f1b2d" font-weight="800" text-anchor="start">How Razai runs on AWS</text>
+<text x="40" y="78" font-size="13.5" fill="#4a5a70" font-weight="400" text-anchor="start">One Amplify Gen 2 app in ap-south-1 (Mumbai). Every AWS piece below is defined in code under amplify/.</text>
+<path d="M1010,64 L1038,64" fill="none" stroke="#2f6fae" stroke-width="3" stroke-linejoin="round"/>
+<text x="1046" y="68" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">claim or write</text>
+<path d="M1150,64 L1178,64" fill="none" stroke="#23845a" stroke-width="3" stroke-linejoin="round"/>
+<text x="1186" y="68" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">live update</text>
+<path d="M1290,64 L1318,64" fill="none" stroke="#d98a1f" stroke-width="3" stroke-linejoin="round"/>
+<text x="1326" y="68" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">voice note</text>
+<path d="M1430,64 L1458,64" fill="none" stroke="#6b7a90" stroke-width="3" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<text x="1466" y="68" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">timer or ledger write</text>
+<text x="40" y="118" font-size="11.5" fill="#7b8aa0" font-weight="700" text-anchor="start">PEOPLE</text>
+<text x="300" y="118" font-size="11.5" fill="#7b8aa0" font-weight="700" text-anchor="start">FRONT DOOR</text>
+<text x="620" y="118" font-size="11.5" fill="#7b8aa0" font-weight="700" text-anchor="start">LOGIC</text>
+<text x="960" y="118" font-size="11.5" fill="#7b8aa0" font-weight="700" text-anchor="start">DATA AND AI</text>
+<line x1="40" y1="126" x2="1560" y2="126" stroke="#d5dde8" stroke-width="1"/>
+<rect x="40" y="140" width="200" height="62" rx="10" fill="#ffffff" stroke="#7b8aa0" stroke-width="1.2"/>
+<text x="56" y="163" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Coordinator</text>
+<text x="56" y="182" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">laptop · whole drive at a glance</text>
+<rect x="40" y="222" width="200" height="62" rx="10" fill="#ffffff" stroke="#7b8aa0" stroke-width="1.2"/>
+<text x="56" y="245" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Volunteer</text>
+<text x="56" y="264" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">phone · claims a run, picks up</text>
+<rect x="40" y="304" width="200" height="62" rx="10" fill="#ffffff" stroke="#7b8aa0" stroke-width="1.2"/>
+<text x="56" y="327" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Shelter caretaker</text>
+<text x="56" y="346" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">phone · posts needs, checks in</text>
+<rect x="300" y="140" width="240" height="58" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="300" y="150" width="4" height="38" rx="2" fill="#7b8aa0"/>
+<text x="316" y="163" font-size="14" fill="#142235" font-weight="700" text-anchor="start">AWS Amplify Hosting</text>
+<text x="316" y="182" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">React web app, rebuilt on push</text>
+<rect x="300" y="218" width="240" height="58" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="300" y="228" width="4" height="38" rx="2" fill="#7b8aa0"/>
+<text x="316" y="241" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon Cognito</text>
+<text x="316" y="260" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">sign-in · three role groups</text>
+<rect x="300" y="296" width="240" height="104" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="300" y="306" width="4" height="84" rx="2" fill="#2f6fae"/>
+<text x="316" y="319" font-size="14" fill="#142235" font-weight="700" text-anchor="start">AWS AppSync</text>
+<text x="316" y="338" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">view: every read</text>
+<text x="316" y="354" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">act: every write</text>
+<text x="316" y="370" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">onChange: live push to screens</text>
+<rect x="620" y="140" width="260" height="74" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="150" width="4" height="54" rx="2" fill="#23845a"/>
+<text x="636" y="163" font-size="14" font-weight="700" fill="#142235"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,monospace" fill="#7b8aa0">λ </tspan>stream</text>
+<text x="636" y="182" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">reads the table stream, pushes</text>
+<text x="636" y="198" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">each change, sends receipts</text>
+<rect x="620" y="296" width="260" height="84" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="306" width="4" height="64" rx="2" fill="#2f6fae"/>
+<text x="636" y="319" font-size="14" font-weight="700" fill="#142235"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,monospace" fill="#7b8aa0">λ </tspan>rpc</text>
+<text x="636" y="338" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">every read and write from the app</text>
+<text x="636" y="354" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">checks role, applies ledger rules</text>
+<rect x="620" y="410" width="260" height="50" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="420" width="4" height="30" rx="2" fill="#6b7a90"/>
+<text x="636" y="433" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon EventBridge Scheduler</text>
+<text x="636" y="451" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">one timer per 20-minute hold</text>
+<rect x="620" y="490" width="260" height="60" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="500" width="4" height="40" rx="2" fill="#6b7a90"/>
+<text x="636" y="513" font-size="14" font-weight="700" fill="#142235"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,monospace" fill="#7b8aa0">λ </tspan>expire</text>
+<text x="636" y="532" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">frees a lapsed hold · 5-min sweep</text>
+<rect x="1060" y="140" width="160" height="58" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="1060" y="150" width="4" height="38" rx="2" fill="#23845a"/>
+<text x="1076" y="163" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon SNS</text>
+<text x="1076" y="182" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">donor receipt email</text>
+<rect x="960" y="250" width="260" height="150" rx="10" fill="#e6f0fa" stroke="#2f6fae" stroke-width="1.6"/>
+<text x="976" y="273" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon DynamoDB</text>
+<text x="976" y="294" font-size="12.5" fill="#4a5a70" font-weight="400" text-anchor="start">one ledger table: needs, bundles,</text>
+<text x="976" y="313" font-size="12.5" fill="#4a5a70" font-weight="400" text-anchor="start">runs, events, profiles</text>
+<text x="976" y="332" font-size="12.5" fill="#142235" font-weight="600" text-anchor="start">claims are one TransactWriteItems</text>
+<text x="976" y="351" font-size="12.5" fill="#4a5a70" font-weight="400" text-anchor="start">stream feeds live updates</text>
+<text x="976" y="370" font-size="12.5" fill="#4a5a70" font-weight="400" text-anchor="start">point-in-time recovery on</text>
+<rect x="1280" y="140" width="280" height="72" rx="10" fill="#ffffff" stroke="#7b8aa0" stroke-width="1.2"/>
+<text x="1296" y="163" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Donor</text>
+<text x="1296" y="182" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">gets one email when their</text>
+<text x="1296" y="198" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">blanket reaches the shelter</text>
+<path d="M240,171 L270,171" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M240,253 L270,253" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M240,335 L270,335" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M270,171 L270,335" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M270,169 L298,169" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a-7b8aa0)"/>
+<path d="M270,247 L298,247" fill="none" stroke="#7b8aa0" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a-7b8aa0)"/>
+<path d="M270,335 L298,335" fill="none" stroke="#2f6fae" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-2f6fae)"/>
+<text x="285.0" y="191" font-size="11.5" fill="#7b8aa0" font-weight="600" text-anchor="middle"></text>
+<path d="M540,338 L618,338" fill="none" stroke="#2f6fae" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-2f6fae)"/>
+<rect x="542.5" y="318" width="73.0" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="579.0" y="331" font-size="11.5" fill="#2f6fae" font-weight="600" text-anchor="middle">view / act</text>
+<path d="M880,330 L958,330" fill="none" stroke="#2f6fae" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-2f6fae)"/>
+<rect x="898.25" y="310" width="41.5" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="919.0" y="323" font-size="11.5" fill="#2f6fae" font-weight="600" text-anchor="middle">claim</text>
+<path d="M750,380 L750,408" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#a-6b7a90)"/>
+<path d="M750,460 L750,488" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#a-6b7a90)"/>
+<rect x="760.05" y="466" width="91.89999999999999" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="806.0" y="479" font-size="11.5" fill="#6b7a90" font-weight="600" text-anchor="middle">fires on time</text>
+<path d="M880,520 L1070,520 L1070,402" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#a-6b7a90)"/>
+<path d="M820,640 L820,596 L1160,596 L1160,402" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<rect x="932.2" y="500" width="85.6" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="975.0" y="513" font-size="11.5" fill="#6b7a90" font-weight="600" text-anchor="middle">release hold</text>
+<rect x="947.75" y="576" width="104.5" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="1000.0" y="589" font-size="11.5" fill="#d98a1f" font-weight="600" text-anchor="middle">apply after Yes</text>
+<path d="M990,250 L990,177 L882,177" fill="none" stroke="#23845a" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-23845a)"/>
+<rect x="947.2" y="214" width="85.6" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="990.0" y="227" font-size="11.5" fill="#23845a" font-weight="600" text-anchor="middle">every change</text>
+<path d="M620,160 L580,160 L580,308 L542,308" fill="none" stroke="#23845a" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-23845a)"/>
+<rect x="552.95" y="224" width="54.1" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="580.0" y="237" font-size="11.5" fill="#23845a" font-weight="600" text-anchor="middle">publish</text>
+<path d="M880,152 L1058,152" fill="none" stroke="#23845a" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-23845a)"/>
+<rect x="895.15" y="133" width="129.7" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="960.0" y="146" font-size="11.5" fill="#23845a" font-weight="600" text-anchor="middle">verified at shelter</text>
+<path d="M1220,169 L1278,169" fill="none" stroke="#23845a" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-23845a)"/>
+<rect x="1280" y="250" width="280" height="300" rx="12" fill="#f4f7fb" stroke="#d5dde8"/>
+<text x="1298" y="278" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Why it holds up</text>
+<circle cx="1308" cy="304" r="10" fill="#ffffff" stroke="#7b8aa0"/>
+<text x="1308" y="308" font-size="11.5" fill="#142235" font-weight="700" text-anchor="middle">1</text>
+<text x="1326" y="308" font-size="12.5" fill="#142235" font-weight="700" text-anchor="start">One transaction per claim.</text>
+<text x="1326" y="325" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Two people tap the same bundle:</text>
+<text x="1326" y="341" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">one gets it, the other is told who.</text>
+<circle cx="1308" cy="364" r="10" fill="#ffffff" stroke="#7b8aa0"/>
+<text x="1308" y="368" font-size="11.5" fill="#142235" font-weight="700" text-anchor="middle">2</text>
+<text x="1326" y="368" font-size="12.5" fill="#142235" font-weight="700" text-anchor="start">Holds end on time.</text>
+<text x="1326" y="385" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Each hold has its own timer, with</text>
+<text x="1326" y="401" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">a sweep every 5 minutes as backup.</text>
+<circle cx="1308" cy="424" r="10" fill="#ffffff" stroke="#7b8aa0"/>
+<text x="1308" y="428" font-size="11.5" fill="#142235" font-weight="700" text-anchor="middle">3</text>
+<text x="1326" y="428" font-size="12.5" fill="#142235" font-weight="700" text-anchor="start">Every screen is live.</text>
+<text x="1326" y="445" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Changes come from the table stream</text>
+<text x="1326" y="461" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">through AppSync. Nobody refreshes.</text>
+<circle cx="1308" cy="484" r="10" fill="#ffffff" stroke="#7b8aa0"/>
+<text x="1308" y="488" font-size="11.5" fill="#142235" font-weight="700" text-anchor="middle">4</text>
+<text x="1326" y="488" font-size="12.5" fill="#142235" font-weight="700" text-anchor="start">Voice never writes alone.</text>
+<text x="1326" y="505" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">The agent proposes a change and</text>
+<text x="1326" y="521" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">the caretaker taps Yes to apply it.</text>
+<line x1="40" y1="618" x2="1560" y2="618" stroke="#d5dde8" stroke-width="1"/>
+<text x="40" y="612" font-size="11.5" fill="#7b8aa0" font-weight="700" text-anchor="start">VOICE NOTE LANE</text>
+<text x="170" y="612" font-size="12" fill="#7b8aa0" font-weight="400" text-anchor="start">Hindi or English, sent from Telegram. Nothing changes until the caretaker taps Yes.</text>
+<rect x="40" y="640" width="200" height="62" rx="10" fill="#ffffff" stroke="#7b8aa0" stroke-width="1.2"/>
+<text x="56" y="663" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Shelter caretaker</text>
+<text x="56" y="682" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">records “kambal 60 chahiye”</text>
+<rect x="40" y="760" width="200" height="70" rx="10" fill="#f4f7fb" stroke="#7b8aa0" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="56" y="783" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Telegram</text>
+<text x="56" y="802" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">bot chat with Yes / No</text>
+<text x="56" y="818" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">buttons</text>
+<rect x="300" y="760" width="240" height="70" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="300" y="770" width="4" height="50" rx="2" fill="#d98a1f"/>
+<text x="316" y="783" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Lambda function URL</text>
+<text x="316" y="802" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">webhook · secret header</text>
+<text x="316" y="818" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">checked on every call</text>
+<rect x="620" y="640" width="260" height="62" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="650" width="4" height="42" rx="2" fill="#d98a1f"/>
+<text x="636" y="663" font-size="14" font-weight="700" fill="#142235"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,monospace" fill="#7b8aa0">λ </tspan>telegram</text>
+<text x="636" y="682" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">links the chat · handles Yes / No</text>
+<rect x="620" y="760" width="260" height="70" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="620" y="770" width="4" height="50" rx="2" fill="#d98a1f"/>
+<text x="636" y="783" font-size="14" font-weight="700" fill="#142235"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,monospace" fill="#7b8aa0">λ </tspan>voice</text>
+<text x="636" y="802" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">audio to text to a proposed</text>
+<text x="636" y="818" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">change, then asks to confirm</text>
+<rect x="960" y="636" width="260" height="54" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="960" y="646" width="4" height="34" rx="2" fill="#d98a1f"/>
+<text x="976" y="659" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon S3</text>
+<text x="976" y="678" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">audio, deleted once transcribed</text>
+<rect x="960" y="702" width="260" height="54" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="960" y="712" width="4" height="34" rx="2" fill="#d98a1f"/>
+<text x="976" y="725" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon Transcribe</text>
+<text x="976" y="744" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Hindi (hi-IN) batch job</text>
+<rect x="960" y="768" width="260" height="70" rx="10" fill="#ffffff" stroke="#d5dde8" stroke-width="1.2"/>
+<rect x="960" y="778" width="4" height="50" rx="2" fill="#d98a1f"/>
+<text x="976" y="791" font-size="14" fill="#142235" font-weight="700" text-anchor="start">Amazon Bedrock</text>
+<text x="976" y="810" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Nova 2 Lite via Strands Agents</text>
+<text x="976" y="826" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">reads current needs, proposes</text>
+<path d="M140,702 L140,758" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<rect x="103.5" y="722" width="73.0" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="140.0" y="735" font-size="11.5" fill="#d98a1f" font-weight="600" text-anchor="middle">voice note</text>
+<path d="M240,795 L298,795" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<path d="M540,795 L580,795 L580,672 L618,672" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<rect x="552.95" y="722" width="54.1" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="580.0" y="735" font-size="11.5" fill="#d98a1f" font-weight="600" text-anchor="middle">webhook</text>
+<path d="M750,702 L750,758" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<rect x="716.65" y="722" width="66.69999999999999" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="750.0" y="735" font-size="11.5" fill="#d98a1f" font-weight="600" text-anchor="middle">hands off</text>
+<path d="M880,795 L920,795 L920,663 L958,663" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<path d="M920,729 L958,729" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<path d="M920,803 L958,803" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<path d="M750,830 L750,880 L140,880 L140,832" fill="none" stroke="#d98a1f" stroke-width="2" stroke-linejoin="round" marker-end="url(#a-d98a1f)"/>
+<rect x="348.65" y="868" width="192.7" height="17" rx="4" fill="#ffffff" opacity="0.92"/>
+<text x="445.0" y="881" font-size="11.5" fill="#d98a1f" font-weight="600" text-anchor="middle">“Blankets 40 → 60?”  Yes / No</text>
+<rect x="1280" y="640" width="280" height="190" rx="10" fill="#f4f7fb" stroke="#7b8aa0" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="1296" y="663" font-size="14" fill="#142235" font-weight="700" text-anchor="start">If the model is unavailable</text>
+<text x="1296" y="684" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">a keyword parser reads the</text>
+<text x="1296" y="702" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">transcript instead, and the</text>
+<text x="1296" y="720" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">confirmation says so. The</text>
+<text x="1296" y="738" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">caretaker still has to tap Yes.</text>
+<text x="1296" y="756" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start"></text>
+<text x="1296" y="774" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Bot token lives in AWS Secrets</text>
+<text x="1296" y="792" font-size="12" fill="#4a5a70" font-weight="400" text-anchor="start">Manager, never in the repo.</text>
+</svg>
