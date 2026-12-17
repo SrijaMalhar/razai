@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Incoming, Item, Need, Shelter } from '@razai/core/types';
 import { useAction, useLive } from '../api/useLive';
+import { TelegramLink } from '../components/TelegramLink';
 import { newRequestId } from '../api/session';
 import { ITEMS, ITEM_LABEL, ago, qtyLabel } from '../lib/format';
 
@@ -129,6 +130,8 @@ export function Caretaker() {
           />
         ))}
       </div>
+
+      <TelegramLink />
     </div>
   );
 }
