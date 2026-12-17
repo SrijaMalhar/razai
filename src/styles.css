@@ -299,3 +299,17 @@ label.field input, label.field select {
 .legend .dot { background: #c0392b; border-radius: 50%; }
 .legend .dash { width: 18px; height: 0; border-top: 3px dashed #2f6fae; }
 .legend .solid { width: 18px; height: 0; border-top: 3px solid #d98a1f; }
+
+/* ---------- sign-in (AWS build) */
+[data-amplify-authenticator] {
+  --amplify-components-button-primary-background-color: var(--night);
+  --amplify-components-button-primary-hover-background-color: #1d2b44;
+  --amplify-components-tabs-item-active-border-color: var(--warm);
+  --amplify-components-tabs-item-active-color: var(--night);
+  --amplify-components-authenticator-router-border-width: 0;
+  --amplify-components-authenticator-router-box-shadow: var(--shadow);
+  padding-top: 32px;
+}
+.auth-brand { display: flex; gap: 12px; align-items: center; padding: 0 4px 16px; }
+.auth-brand img { width: 40px; height: 40px; }
+.auth-brand b { font-size: 20px; }
