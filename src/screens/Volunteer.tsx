@@ -9,6 +9,7 @@ import { SyncStatus } from '../components/SyncStatus';
 import { Countdown } from '../components/Countdown';
 import { Scanner, canScan } from '../components/Scanner';
 import { useLang } from '../lib/i18n';
+import { clock } from '../lib/format';
 
 interface MyRuns {
   active?: Bundle;
@@ -35,7 +36,7 @@ function useIntentId() {
 export function Volunteer() {
   const { t, qty, reason, message } = useLang();
   const [from, setFrom] = useState<{ lat: number; lng: number }>();
-  const { data, error, loading, reload } = useLive<MyRuns>('myRuns', from ? { from } : {});
+  const { data, error, loading, reload, asOf, fromPhone } = useLive<MyRuns>('myRuns', from ? { from } : {}, { keep: true });
   const { run, busy, error: actionError, clearError } = useAction();
   const intent = useIntentId();
   const [flash, setFlash] = useState<string>();
@@ -115,6 +116,15 @@ export function Volunteer() {
           {t(
             "You're offline. This is what the phone last knew. Pickups and deliveries are saved here and sync on their own.",
             'आप ऑफ़लाइन हैं। फ़ोन ने आख़िरी बार जो देखा, वही दिख रहा है। पिकअप और डिलीवरी यहीं सेव होंगी और अपने-आप सिंक होंगी।',
+          )}
+          {asOf && ` ${t(`Last updated ${clock(asOf)}.`, `आख़िरी अपडेट ${clock(asOf)}।`)}`}
+        </div>
+      )}
+      {!offline && fromPhone && (
+        <div className="notice offline" role="status">
+          {t(
+            `Slow signal. Showing what this phone saw at ${clock(asOf)} until the server answers.`,
+            `सिग्नल कमज़ोर है। सर्वर के जवाब तक वही दिख रहा है जो फ़ोन ने ${clock(asOf)} पर देखा था।`,
           )}
         </div>
       )}
