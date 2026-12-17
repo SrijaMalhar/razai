@@ -52,13 +52,20 @@ export function useAction() {
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<ApiError>();
   const run = useCallback(
-    async <T,>(key: string, op: string, input: Record<string, unknown>): Promise<T | undefined> => {
+    async <T,>(
+      key: string,
+      op: string,
+      input: Record<string, unknown>,
+      opts?: { handle?: (e: ApiError) => boolean },
+    ): Promise<T | undefined> => {
       setBusy(key);
       setError(undefined);
       try {
         return await transport.call<T>(op, input);
       } catch (e) {
-        setError(e instanceof RazaiApiError ? e.error : { code: 'INTERNAL', message: String(e) });
+        const err = e instanceof RazaiApiError ? e.error : { code: 'INTERNAL', message: String(e) };
+        // A screen can take over an error itself, e.g. to save the step for later when offline.
+        if (!opts?.handle?.(err)) setError(err);
         return undefined;
       } finally {
         setBusy(undefined);
