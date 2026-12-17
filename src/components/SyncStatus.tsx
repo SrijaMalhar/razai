@@ -1,14 +1,12 @@
 import type { QueuedAction } from '../api/offline';
+import { clock } from '../lib/format';
+import { useLang } from '../lib/i18n';
 
-const STATUS: Record<QueuedAction['status'], { text: string; className: string }> = {
-  pending: { text: 'Waiting to sync', className: 'medium' },
-  synced: { text: 'Synced', className: 'ok' },
-  conflict: { text: 'Needs attention', className: 'high' },
+const STATUS: Record<QueuedAction['status'], { en: string; hi: string; className: string }> = {
+  pending: { en: 'Waiting to sync', hi: 'सिंक का इंतज़ार', className: 'medium' },
+  synced: { en: 'Synced', hi: 'सिंक हो गया', className: 'ok' },
+  conflict: { en: 'Needs attention', hi: 'ध्यान दें', className: 'high' },
 };
-
-function time(iso: string) {
-  return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-}
 
 /** What this phone is holding for the server, and what happened to it. */
 export function SyncStatus({ items, online, onDismiss, onRetry }: {
@@ -17,21 +15,25 @@ export function SyncStatus({ items, online, onDismiss, onRetry }: {
   onDismiss: (id: string) => void;
   onRetry: () => void;
 }) {
+  const { t, message } = useLang();
   if (!items.length) return null;
   const waiting = items.filter((i) => i.status === 'pending').length;
   return (
     <div className="card sync" aria-live="polite">
       <div className="spread">
-        <div className="section-title" style={{ margin: 0 }}>Saved on this phone</div>
+        <div className="section-title" style={{ margin: 0 }}>{t('Saved on this phone', 'इस फ़ोन में सेव')}</div>
         {waiting > 0 && online && (
-          <button className="btn ghost small" onClick={onRetry}>Sync now</button>
+          <button className="btn ghost small" onClick={onRetry}>{t('Sync now', 'अभी सिंक करें')}</button>
         )}
       </div>
       {waiting > 0 && (
         <p className="faint" style={{ margin: '6px 0 0' }}>
           {online
-            ? `Sending ${waiting === 1 ? 'one step' : `${waiting} steps`} to the server…`
-            : `${waiting === 1 ? 'One step is' : `${waiting} steps are`} saved here and will sync when you're back online.`}
+            ? t(`Sending ${waiting === 1 ? 'one step' : `${waiting} steps`} to the server…`, `सर्वर को ${waiting} कदम भेज रहे हैं…`)
+            : t(
+                `${waiting === 1 ? 'One step is' : `${waiting} steps are`} saved here and will sync when you're back online.`,
+                `${waiting} कदम यहाँ सेव ${waiting === 1 ? 'है' : 'हैं'}, ऑनलाइन होते ही सिंक ${waiting === 1 ? 'होगा' : 'होंगे'}।`,
+              )}
         </p>
       )}
       <ul className="sync-list">
@@ -39,14 +41,16 @@ export function SyncStatus({ items, online, onDismiss, onRetry }: {
           <li key={i.id}>
             <div className="spread">
               <span>
-                <b>{i.label}</b> <span className="faint">{time(i.queuedAt)}</span>
+                <b>{i.label}</b> <span className="faint">{clock(i.queuedAt)}</span>
               </span>
-              <span className={`pill ${STATUS[i.status].className}`}>{STATUS[i.status].text}</span>
+              <span className={`pill ${STATUS[i.status].className}`}>{t(STATUS[i.status].en, STATUS[i.status].hi)}</span>
             </div>
             {i.status === 'conflict' && (
               <div className="row" style={{ marginTop: 6 }}>
-                <span className="muted grow">{i.message} Tell the coordinator if this doesn't look right.</span>
-                <button className="btn ghost small" onClick={() => onDismiss(i.id)}>OK</button>
+                <span className="muted grow">
+                  {message(i.message ?? '')} {t("Tell the coordinator if this doesn't look right.", 'अगर यह ठीक न लगे तो कोऑर्डिनेटर को बताएँ।')}
+                </span>
+                <button className="btn ghost small" onClick={() => onDismiss(i.id)}>{t('OK', 'ठीक है')}</button>
               </div>
             )}
           </li>

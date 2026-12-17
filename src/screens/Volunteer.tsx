@@ -8,7 +8,7 @@ import { QUEUEABLE } from '../api/offline';
 import { SyncStatus } from '../components/SyncStatus';
 import { Countdown } from '../components/Countdown';
 import { Scanner, canScan } from '../components/Scanner';
-import { qtyLabel } from '../lib/format';
+import { useLang } from '../lib/i18n';
 
 interface MyRuns {
   active?: Bundle;
@@ -33,6 +33,7 @@ function useIntentId() {
 }
 
 export function Volunteer() {
+  const { t, qty, reason, message } = useLang();
   const [from, setFrom] = useState<{ lat: number; lng: number }>();
   const { data, error, loading, reload } = useLive<MyRuns>('myRuns', from ? { from } : {});
   const { run, busy, error: actionError, clearError } = useAction();
@@ -43,7 +44,8 @@ export function Volunteer() {
   const [scanning, setScanning] = useState(false);
   const outbox = useOutbox((r) => {
     void reload();
-    if (r.synced) setFlash(r.synced === 1 ? 'Back online. Your saved step went through.' : `Back online. ${r.synced} saved steps went through.`);
+    if (r.synced === 1) setFlash(t('Back online. Your saved step went through.', 'फिर से ऑनलाइन। सेव किया गया कदम पहुँच गया।'));
+    else if (r.synced) setFlash(t(`Back online. ${r.synced} saved steps went through.`, `फिर से ऑनलाइन। सेव किए गए ${r.synced} कदम पहुँच गए।`));
     else if (r.conflicts) setFlash(undefined);
   });
   const offline = !outbox.online || error?.code === 'OFFLINE';
@@ -81,8 +83,8 @@ export function Volunteer() {
     [run, intent, reload, clearError, outbox.queue],
   );
 
-  if (loading && !data) return <div className="empty">Finding the best run for you…</div>;
-  if (error && !data) return <div className="phone"><div className="error">{error.message}</div></div>;
+  if (loading && !data) return <div className="empty">{t('Finding the best run for you…', 'आपके लिए सबसे अच्छा रन ढूँढ रहे हैं…')}</div>;
+  if (error && !data) return <div className="phone"><div className="error">{message(error.message)}</div></div>;
   if (!data) return null;
   const shelterName = (id?: string) => data.shelters.find((s) => s.id === id)?.name ?? id;
   const pointName = (id?: string) => data.points.find((p) => p.id === id)?.name ?? id;
@@ -90,35 +92,47 @@ export function Volunteer() {
   const waiting = (op: string) => !!a && outbox.items.some((i) => i.status === 'pending' && i.op === op && i.input.bundleId === a.id);
   const pickedUpHere = !!a && a.state === 'RESERVED' && waiting('pickup');
   const deliveredHere = waiting('verify') || waiting('handOver');
+  const pickupText = (id: string) =>
+    [
+      t('Picked up. Ride safe.', 'उठा लिया। सावधानी से जाएँ।'),
+      {
+        label: t(`Picked up ${id}`, `${id} उठाया`),
+        flash: t('No signal. Pickup saved on this phone and it will sync on its own. Ride safe.', 'सिग्नल नहीं है। पिकअप इस फ़ोन में सेव है, अपने-आप सिंक हो जाएगा। सावधानी से जाएँ।'),
+      },
+    ] as const;
 
   return (
     <div className="phone stack-lg">
       {flash && (
         <div className="notice spread" role="status">
           <span>{flash}</span>
-          <button className="btn ghost small" onClick={() => setFlash(undefined)}>OK</button>
+          <button className="btn ghost small" onClick={() => setFlash(undefined)}>{t('OK', 'ठीक है')}</button>
         </div>
       )}
-      {actionError && <div className="error" role="alert">{actionError.message}</div>}
+      {actionError && <div className="error" role="alert">{message(actionError.message)}</div>}
       {offline && (
         <div className="notice offline" role="status">
-          You're offline. This is what the phone last knew. Pickups and deliveries are saved here and sync on their own.
+          {t(
+            "You're offline. This is what the phone last knew. Pickups and deliveries are saved here and sync on their own.",
+            'आप ऑफ़लाइन हैं। फ़ोन ने आख़िरी बार जो देखा, वही दिख रहा है। पिकअप और डिलीवरी यहीं सेव होंगी और अपने-आप सिंक होंगी।',
+          )}
         </div>
       )}
       <SyncStatus items={outbox.items} online={!offline} onDismiss={(id) => outbox.queue.dismiss(id)} onRetry={() => void outbox.sync()} />
 
       {data.redirects.map((r) => (
         <div key={r.bundleId} className="redirect">
-          <div style={{ fontWeight: 800, fontSize: 18 }}>Drop at {shelterName(r.toShelterId)} instead</div>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>{t(`Drop at ${shelterName(r.toShelterId)} instead`, `इसके बजाय ${shelterName(r.toShelterId)} पहुँचाएँ`)}</div>
           <p className="muted" style={{ margin: '6px 0 12px' }}>
-            {r.reason} {r.extraKm > 0 ? `About ${r.extraKm} km extra.` : r.extraKm < 0 ? `About ${-r.extraKm} km shorter.` : ''}
+            {message(r.reason)}{' '}
+            {r.extraKm > 0 ? t(`About ${r.extraKm} km extra.`, `लगभग ${r.extraKm} किमी ज़्यादा।`) : r.extraKm < 0 ? t(`About ${-r.extraKm} km shorter.`, `लगभग ${-r.extraKm} किमी कम।`) : ''}
           </p>
           <div className="row">
-            <button className="btn warm grow" disabled={!!busy} onClick={() => act(`redirect-${r.bundleId}`, 'acceptRedirect', { bundleId: r.bundleId }, `Re-routed to ${shelterName(r.toShelterId)}. New code goes to their caretaker.`)}>
-              Go there instead
+            <button className="btn warm grow" disabled={!!busy} onClick={() => act(`redirect-${r.bundleId}`, 'acceptRedirect', { bundleId: r.bundleId }, t(`Re-routed to ${shelterName(r.toShelterId)}. New code goes to their caretaker.`, `रास्ता बदला: अब ${shelterName(r.toShelterId)}। नया कोड वहाँ के केयरटेकर को मिलेगा।`))}>
+              {t('Go there instead', 'वहाँ ले जाएँ')}
             </button>
             <button className="btn ghost" disabled={!!busy} onClick={() => act(`decline-${r.bundleId}`, 'declineRedirect', { bundleId: r.bundleId })}>
-              Keep my route
+              {t('Keep my route', 'मेरा रास्ता वही रहे')}
             </button>
           </div>
         </div>
@@ -127,36 +141,36 @@ export function Volunteer() {
       {a && a.state === 'RESERVED' && !pickedUpHere && (
         <div className="run">
           <div className="head">
-            <div className="label">Your run · pick up within</div>
+            <div className="label">{t('Your run · pick up within', 'आपका रन · इतने समय में उठाएँ')}</div>
             <Countdown until={a.holdExpiresAt!} className="countdown" />
           </div>
           <div className="body col" style={{ gap: 14 }}>
             <div className="leg">
               <span className="dot from" />
-              <div><b>Pick up {a.id}</b><div className="muted">{qtyLabel(a.item, a.qty)} at {pointName(a.pointId)}</div></div>
+              <div><b>{t(`Pick up ${a.id}`, `${a.id} उठाएँ`)}</b><div className="muted">{t(`${qty(a.item, a.qty)} at ${pointName(a.pointId)}`, `${qty(a.item, a.qty)}, ${pointName(a.pointId)} से`)}</div></div>
               <span className="line" />
               <span />
               <span className="dot to" />
-              <div><b>{shelterName(a.shelterId)}</b><div className="muted">Deliver here</div></div>
+              <div><b>{shelterName(a.shelterId)}</b><div className="muted">{t('Deliver here', 'यहाँ पहुँचाएँ')}</div></div>
             </div>
             {scanning ? (
               <Scanner
                 onClose={() => setScanning(false)}
                 onResult={(text) => {
                   setScanning(false);
-                  void act('pickup', 'pickup', { bundleId: a.id, scannedId: text }, 'Picked up. Ride safe.', { label: `Picked up ${a.id}`, flash: 'No signal. Pickup saved on this phone and it will sync on its own. Ride safe.' });
+                  void act('pickup', 'pickup', { bundleId: a.id, scannedId: text }, ...pickupText(a.id));
                 }}
               />
             ) : (
               <>
-                {canScan() && <button className="btn big" onClick={() => setScanning(true)}>Scan the bundle's QR label</button>}
-                <form className="row" onSubmit={(e) => { e.preventDefault(); void act('pickup', 'pickup', { bundleId: a.id, scannedId: label }, 'Picked up. Ride safe.', { label: `Picked up ${a.id}`, flash: 'No signal. Pickup saved on this phone and it will sync on its own. Ride safe.' }); }}>
-                  <input className="grow" style={{ minHeight: 44, minWidth: 0, borderRadius: 10, border: '1px solid var(--line)', padding: '0 10px' }} placeholder="Or type the label on the bundle" value={label} onChange={(e) => setLabel(e.target.value)} />
-                  <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!label || busy === 'pickup'}>Picked up</button>
+                {canScan() && <button className="btn big" onClick={() => setScanning(true)}>{t("Scan the bundle's QR label", 'बंडल का QR लेबल स्कैन करें')}</button>}
+                <form className="row" onSubmit={(e) => { e.preventDefault(); void act('pickup', 'pickup', { bundleId: a.id, scannedId: label }, ...pickupText(a.id)); }}>
+                  <input className="grow" style={{ minHeight: 44, minWidth: 0, borderRadius: 10, border: '1px solid var(--line)', padding: '0 10px' }} placeholder={t('Or type the label on the bundle', 'या बंडल पर लिखा लेबल टाइप करें')} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!label || busy === 'pickup'}>{t('Picked up', 'उठा लिया')}</button>
                 </form>
               </>
             )}
-            <button className="btn ghost" disabled={!!busy} onClick={() => act('release', 'release', { bundleId: a.id }, 'Released. Someone else can take it.')}>Can't go, release it</button>
+            <button className="btn ghost" disabled={!!busy} onClick={() => act('release', 'release', { bundleId: a.id }, t('Released. Someone else can take it.', 'छोड़ दिया। अब कोई और ले सकता है।'))}>{t("Can't go, release it", 'नहीं जा पाएँगे, छोड़ दें')}</button>
           </div>
         </div>
       )}
@@ -164,16 +178,16 @@ export function Volunteer() {
       {a && (a.state === 'IN_TRANSIT' || pickedUpHere) && !deliveredHere && (
         <div className="run">
           <div className="head">
-            <div className="label">On the way to {pickedUpHere && <span className="pill medium">Pickup not synced yet</span>}</div>
+            <div className="label">{t('On the way to', 'पहुँचाना है')} {pickedUpHere && <span className="pill medium">{t('Pickup not synced yet', 'पिकअप अभी सिंक नहीं हुआ')}</span>}</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{shelterName(a.shelterId)}</div>
-            <div style={{ color: '#d6dfeb' }}>{qtyLabel(a.item, a.qty)} · bundle {a.id}</div>
+            <div style={{ color: '#d6dfeb' }}>{qty(a.item, a.qty)} · {t('bundle', 'बंडल')} {a.id}</div>
           </div>
-          <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, `Delivered and verified: ${qtyLabel(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`, { label: `Delivered ${a.id} to ${shelterName(a.shelterId)}`, flash: 'No signal. The code is saved on this phone and gets checked when it syncs.' }); }}>
-            <label className="muted" htmlFor="code">Ask the caretaker for the 4-digit code on their screen</label>
+          <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, t(`Delivered and verified: ${qty(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`, `पहुँच गया और पक्का हुआ: ${qty(a.item, a.qty)}, ${shelterName(a.shelterId)} में। धन्यवाद।`), { label: t(`Delivered ${a.id} to ${shelterName(a.shelterId)}`, `${a.id} ${shelterName(a.shelterId)} में पहुँचाया`), flash: t('No signal. The code is saved on this phone and gets checked when it syncs.', 'सिग्नल नहीं है। कोड इस फ़ोन में सेव है, सिंक होने पर जाँचा जाएगा।') }); }}>
+            <label className="muted" htmlFor="code">{t('Ask the caretaker for the 4-digit code on their screen', 'केयरटेकर से उनकी स्क्रीन पर दिखा 4 अंकों का कोड पूछें')}</label>
             <input id="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="····" />
-            <button className="btn big warm" disabled={code.length !== 4 || busy === 'verify'}>{busy === 'verify' ? 'Checking…' : 'Confirm delivery'}</button>
-            <button type="button" className="btn ghost" disabled={!!busy} onClick={() => act('handover', 'handOver', { bundleId: a.id }, "Handed over. It counts once the caretaker confirms.", { label: `Handed over ${a.id} at ${shelterName(a.shelterId)}`, flash: 'No signal. Hand-over saved on this phone and it will sync on its own.' })}>
-              Caretaker busy? Hand over, they confirm later
+            <button className="btn big warm" disabled={code.length !== 4 || busy === 'verify'}>{busy === 'verify' ? t('Checking…', 'जाँच रहे हैं…') : t('Confirm delivery', 'डिलीवरी पक्की करें')}</button>
+            <button type="button" className="btn ghost" disabled={!!busy} onClick={() => act('handover', 'handOver', { bundleId: a.id }, t('Handed over. It counts once the caretaker confirms.', 'सौंप दिया। केयरटेकर के पक्का करने पर गिना जाएगा।'), { label: t(`Handed over ${a.id} at ${shelterName(a.shelterId)}`, `${a.id} ${shelterName(a.shelterId)} में सौंपा`), flash: t('No signal. Hand-over saved on this phone and it will sync on its own.', 'सिग्नल नहीं है। सौंपना इस फ़ोन में सेव है, अपने-आप सिंक हो जाएगा।') })}>
+              {t('Caretaker busy? Hand over, they confirm later', 'केयरटेकर व्यस्त हैं? सौंप दें, वे बाद में पक्का करेंगे')}
             </button>
           </form>
         </div>
@@ -181,9 +195,12 @@ export function Volunteer() {
 
       {a && deliveredHere && (
         <div className="card col" style={{ gap: 6 }}>
-          <b>Delivery saved on this phone</b>
+          <b>{t('Delivery saved on this phone', 'डिलीवरी इस फ़ोन में सेव है')}</b>
           <span className="muted">
-            {qtyLabel(a.item, a.qty)} at {shelterName(a.shelterId)}. It counts once it syncs and the server accepts it.
+            {t(
+              `${qty(a.item, a.qty)} at ${shelterName(a.shelterId)}. It counts once it syncs and the server accepts it.`,
+              `${qty(a.item, a.qty)}, ${shelterName(a.shelterId)} में। सिंक होकर सर्वर के मानने पर गिना जाएगा।`,
+            )}
           </span>
         </div>
       )}
@@ -191,45 +208,45 @@ export function Volunteer() {
       {!a && (
         <>
           <div className="spread">
-            <h1>Best run for you now</h1>
+            <h1>{t('Best run for you now', 'अभी आपके लिए सबसे अच्छा रन')}</h1>
             {!from && 'geolocation' in navigator && (
               <button className="btn ghost small" onClick={() => navigator.geolocation.getCurrentPosition((p) => setFrom({ lat: p.coords.latitude, lng: p.coords.longitude }))}>
-                Use my location
+                {t('Use my location', 'मेरी लोकेशन लें')}
               </button>
             )}
           </div>
           {offline && data.options.length > 0 && (
-            <p className="muted" style={{ margin: 0 }}>Claiming needs a connection, so two people can never be promised the same bundle.</p>
+            <p className="muted" style={{ margin: 0 }}>{t('Claiming needs a connection, so two people can never be promised the same bundle.', 'रन लेने के लिए इंटरनेट चाहिए, ताकि एक ही बंडल दो लोगों को न दिया जाए।')}</p>
           )}
-          {!data.options.length && <div className="card empty">No runs right now. Every shelter's need is covered or no matching bundles are left.</div>}
+          {!data.options.length && <div className="card empty">{t("No runs right now. Every shelter's need is covered or no matching bundles are left.", 'अभी कोई रन नहीं। हर शेल्टर की ज़रूरत पूरी है या मेल खाते बंडल नहीं बचे।')}</div>}
           {data.options.map((o, i) => (
             <div key={`${o.bundleId}${o.shelterId}`} className="run">
               <div className="head spread">
                 <div>
-                  <div className="label">{i === 0 ? 'Most needed' : 'Also needed'}</div>
-                  <div style={{ fontSize: 20, fontWeight: 800 }}>{qtyLabel(o.item, o.qty)}</div>
+                  <div className="label">{i === 0 ? t('Most needed', 'सबसे ज़रूरी') : t('Also needed', 'यह भी ज़रूरी')}</div>
+                  <div style={{ fontSize: 20, fontWeight: 800 }}>{qty(o.item, o.qty)}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div style={{ fontSize: 26, fontWeight: 800 }}>{o.priority.score}</div>
-                  <div className="label">priority</div>
+                  <div className="label">{t('priority', 'प्राथमिकता')}</div>
                 </div>
               </div>
               <div className="body col" style={{ gap: 12 }}>
                 <div className="leg">
                   <span className="dot from" />
-                  <div><b>{pointName(o.pointId)}</b><div className="muted">Pick up {o.bundleId}</div></div>
+                  <div><b>{pointName(o.pointId)}</b><div className="muted">{t(`Pick up ${o.bundleId}`, `${o.bundleId} उठाएँ`)}</div></div>
                   <span className="line" />
                   <span />
                   <span className="dot to" />
-                  <div><b>{shelterName(o.shelterId)}</b><div className="muted">{o.km} km in all</div></div>
+                  <div><b>{shelterName(o.shelterId)}</b><div className="muted">{t(`${o.km} km in all`, `कुल ${o.km} किमी`)}</div></div>
                 </div>
-                <ul className="reasons">{o.priority.reasons.slice(0, 3).map((r) => <li key={r}>{r}</li>)}</ul>
+                <ul className="reasons">{o.priority.reasons.slice(0, 3).map((r) => <li key={r}>{reason(r)}</li>)}</ul>
                 <button
                   className={`btn big ${i === 0 ? 'warm' : ''}`}
                   disabled={!!busy || offline}
-                  onClick={() => act(`claim-${o.bundleId}`, 'claim', { bundleId: o.bundleId, shelterId: o.shelterId }, `It's yours for 20 minutes. Head to ${pointName(o.pointId)}.`)}
+                  onClick={() => act(`claim-${o.bundleId}`, 'claim', { bundleId: o.bundleId, shelterId: o.shelterId }, t(`It's yours for 20 minutes. Head to ${pointName(o.pointId)}.`, `20 मिनट के लिए यह आपका है। ${pointName(o.pointId)} पहुँचें।`))}
                 >
-                  {offline ? 'Needs a connection' : busy === `claim-${o.bundleId}` ? 'Claiming…' : 'Claim this run'}
+                  {offline ? t('Needs a connection', 'इंटरनेट चाहिए') : busy === `claim-${o.bundleId}` ? t('Claiming…', 'ले रहे हैं…') : t('Claim this run', 'यह रन लें')}
                 </button>
               </div>
             </div>
