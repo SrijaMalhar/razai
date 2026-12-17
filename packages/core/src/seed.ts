@@ -50,6 +50,8 @@ export async function seedDemo(ledger: Ledger, opts: { profiles?: boolean } = {}
   for (const [shelterId, item, requested] of DEMO.needs) {
     await ledger.setNeed({ shelterId, item, requested, actor: 'seed' });
   }
+  // One need nobody has confirmed for a while, so the demo shows how stale needs frost over and count for less.
+  await ledger.backdateNeed('S-RL', 'JACKET_ADULT', 4);
   let n = 0;
   for (const [pointId, item, qty, count] of DEMO.bundles) {
     for (let i = 0; i < count; i++) {
