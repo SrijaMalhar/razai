@@ -557,6 +557,172 @@ export class Ledger {
     return n;
   }
 
+  // ---------------------------------------------------------------- pickup and delivery
+
+  /** Volunteer scans the bundle's QR label at the collection point. The scanned id must match the claimed bundle. */
+  async pickup(args: { bundleId: string; scannedId: string; volunteerId: string; requestId: string }): Promise<Bundle> {
+    if (args.scannedId.trim().toUpperCase() !== args.bundleId.toUpperCase()) {
+      throw new RazaiError('INVALID_INPUT', `This label is ${args.scannedId}, but your run is ${args.bundleId}`);
+    }
+    const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
+    if (bundle.state !== 'RESERVED') {
+      if (bundle.state === 'IN_TRANSIT' && bundle.holderId === args.volunteerId) return publicBundle(bundle);
+      throw new RazaiError('BAD_STATE', 'This bundle is not waiting for pickup');
+    }
+    if (bundle.holderId !== args.volunteerId) throw new RazaiError('NOT_HOLDER', 'This bundle is reserved for someone else');
+    const shelter = await this.mustGet<Shelter>(K.shelter(bundle.shelterId!), 'Shelter');
+    const point = await this.mustGet<CollectionPoint>(K.point(bundle.pointId), 'Collection point');
+    const now = this.now();
+    const expectedBy = this.plusMinutes(rideMinutes(roadKmEstimate(point, shelter)) + 20);
+    const updated: Bundle = { ...bundle, state: 'IN_TRANSIT', pickedUpAt: now, expectedBy, holdExpiresAt: undefined, version: bundle.version + 1 };
+    try {
+      await this.transact(
+        [
+          {
+            label: 'bundle',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.bundle(bundle.id),
+                UpdateExpression: 'SET #state = :transit, pickedUpAt = :now, expectedBy = :by, version = version + :one REMOVE holdExpiresAt',
+                ConditionExpression: '#state = :reserved AND holderId = :v',
+                ExpressionAttributeNames: { '#state': 'state' },
+                ExpressionAttributeValues: {
+                  ':transit': 'IN_TRANSIT',
+                  ':reserved': 'RESERVED',
+                  ':v': args.volunteerId,
+                  ':now': now,
+                  ':by': expectedBy,
+                  ':one': 1,
+                },
+              },
+            },
+            onConditionFail: 'BAD_STATE',
+          },
+          this.incomingState(bundle.shelterId!, bundle.id, 'IN_TRANSIT'),
+          this.eventPart({ type: 'PICKED_UP', actor: args.volunteerId, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
+        ],
+        { key: `pickup:${args.requestId}`, result: publicBundle(updated) },
+      );
+    } catch (e) {
+      if (e instanceof IdempotentReplay) return e.result as Bundle;
+      throw e;
+    }
+    await this.scheduler?.cancelHoldExpiry(bundle.id);
+    return publicBundle(updated);
+  }
+
+  /** Volunteer types the 4-digit code the caretaker reads out. Five wrong tries lock the code; the caretaker can still confirm. */
+  async verifyWithCode(args: { bundleId: string; volunteerId: string; code: string; requestId: string }): Promise<Bundle> {
+    const prior = await this.get<{ result: unknown }>(K.idem(`verify:${args.requestId}`));
+    if (prior) return prior.result as Bundle;
+    const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
+    if (bundle.state === 'VERIFIED') throw new RazaiError('BAD_STATE', 'Already verified');
+    if (bundle.state !== 'IN_TRANSIT') throw new RazaiError('BAD_STATE', 'Scan the bundle at pickup before delivering it');
+    if (bundle.holderId !== args.volunteerId) throw new RazaiError('NOT_HOLDER', 'This run belongs to another volunteer');
+    if ((bundle.codeAttempts ?? 0) >= MAX_CODE_ATTEMPTS) {
+      throw new RazaiError('TOO_MANY_ATTEMPTS', 'Too many wrong codes. Ask the caretaker to confirm receipt in their portal.');
+    }
+    if (!bundle.codeHash || !bundle.codeSalt || hashCode(args.code.trim(), bundle.codeSalt) !== bundle.codeHash) {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: K.bundle(bundle.id),
+          UpdateExpression: 'SET codeAttempts = if_not_exists(codeAttempts, :zero) + :one',
+          ExpressionAttributeValues: { ':zero': 0, ':one': 1 },
+        }),
+      );
+      const left = MAX_CODE_ATTEMPTS - (bundle.codeAttempts ?? 0) - 1;
+      throw new RazaiError('BAD_CODE', `That code doesn't match. ${left} ${left === 1 ? 'try' : 'tries'} left.`);
+    }
+    return this.markVerified(bundle, args.volunteerId, `verify:${args.requestId}`);
+  }
+
+  /** No code possible (caretaker busy, phone dead): volunteer hands over and is freed; the caretaker confirms later. */
+  async handOver(args: { bundleId: string; volunteerId: string; requestId: string }): Promise<Bundle> {
+    const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
+    if (bundle.state === 'HANDED_OVER' && bundle.holderId === args.volunteerId) return publicBundle(bundle);
+    if (bundle.state !== 'IN_TRANSIT') throw new RazaiError('BAD_STATE', 'Only a bundle in transit can be handed over');
+    if (bundle.holderId !== args.volunteerId) throw new RazaiError('NOT_HOLDER', 'This run belongs to another volunteer');
+    const now = this.now();
+    const updated: Bundle = { ...bundle, state: 'HANDED_OVER', handedOverAt: now, version: bundle.version + 1 };
+    try {
+      await this.transact(
+        [
+          {
+            label: 'bundle',
+            item: {
+              Update: {
+                TableName: this.table,
+                Key: K.bundle(bundle.id),
+                UpdateExpression: 'SET #state = :handed, handedOverAt = :now, version = version + :one',
+                ConditionExpression: '#state = :transit AND holderId = :v',
+                ExpressionAttributeNames: { '#state': 'state' },
+                ExpressionAttributeValues: { ':handed': 'HANDED_OVER', ':transit': 'IN_TRANSIT', ':v': args.volunteerId, ':now': now, ':one': 1 },
+              },
+            },
+            onConditionFail: 'BAD_STATE',
+          },
+          this.freeVolunteer(args.volunteerId, bundle.id),
+          this.incomingState(bundle.shelterId!, bundle.id, 'HANDED_OVER'),
+          this.eventPart({ type: 'HANDED_OVER', actor: args.volunteerId, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
+        ],
+        { key: `handover:${args.requestId}`, result: publicBundle(updated) },
+      );
+    } catch (e) {
+      if (e instanceof IdempotentReplay) return e.result as Bundle;
+      throw e;
+    }
+    return publicBundle(updated);
+  }
+
+  /** Caretaker confirms in their own portal that a bundle arrived. */
+  async caretakerConfirm(args: { bundleId: string; shelterId: string; actor: string; requestId: string }): Promise<Bundle> {
+    const prior = await this.get<{ result: unknown }>(K.idem(`confirm:${args.requestId}`));
+    if (prior) return prior.result as Bundle;
+    const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
+    if (bundle.shelterId !== args.shelterId) throw new RazaiError('NOT_HOLDER', 'This bundle is not coming to your shelter');
+    if (bundle.state === 'VERIFIED') throw new RazaiError('BAD_STATE', 'Already verified');
+    if (bundle.state !== 'IN_TRANSIT' && bundle.state !== 'HANDED_OVER') {
+      throw new RazaiError('BAD_STATE', 'This bundle has not been picked up yet');
+    }
+    return this.markVerified(bundle, args.actor, `confirm:${args.requestId}`);
+  }
+
+  private async markVerified(bundle: Bundle, actor: string, idemKey: string): Promise<Bundle> {
+    const now = this.now();
+    const updated: Bundle = { ...bundle, state: 'VERIFIED', verifiedAt: now, version: bundle.version + 1 };
+    const parts: TxPart[] = [
+      {
+        label: 'bundle',
+        item: {
+          Update: {
+            TableName: this.table,
+            Key: K.bundle(bundle.id),
+            UpdateExpression: 'SET #state = :verified, verifiedAt = :now, version = version + :one REMOVE codeHash, codeSalt',
+            // Conditioning on the state we read stops a double confirmation (volunteer code and caretaker tap at once).
+            ConditionExpression: '#state = :was AND shelterId = :s',
+            ExpressionAttributeNames: { '#state': 'state' },
+            ExpressionAttributeValues: { ':verified': 'VERIFIED', ':was': bundle.state, ':s': bundle.shelterId, ':now': now, ':one': 1 },
+          },
+        },
+        onConditionFail: 'BAD_STATE',
+      },
+      this.needDelta(bundle.shelterId!, bundle.item, { pledged: -bundle.qty, received: bundle.qty }),
+      { label: 'incoming', item: { Delete: { TableName: this.table, Key: K.incoming(bundle.shelterId!, bundle.id) } } },
+      this.eventPart({ type: 'VERIFIED', actor, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
+    ];
+    if (bundle.state === 'IN_TRANSIT' && bundle.holderId) parts.push(this.freeVolunteer(bundle.holderId, bundle.id));
+    try {
+      await this.transact(parts, { key: idemKey, result: publicBundle(updated) });
+    } catch (e) {
+      if (e instanceof IdempotentReplay) return e.result as Bundle;
+      if (e instanceof RazaiError && e.code === 'BAD_STATE') throw new RazaiError('BAD_STATE', 'Already verified');
+      throw e;
+    }
+    return publicBundle(updated);
+  }
+
   // ---------------------------------------------------------------- internals
 
   private needDelta(shelterId: string, item: Item, d: { remaining?: number; pledged?: number; received?: number }): TxPart {
