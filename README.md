@@ -79,6 +79,10 @@ it never claims to be AWS. `npm run seed` resets the demo drive.
 In the AWS console, open Amplify in ap-south-1, choose *Deploy an app*, connect this GitHub repository and
 the `main` branch. [`amplify.yml`](amplify.yml) builds the backend and the web app.
 
+If the first build stops with `BootstrapNotDetectedError`, the account has never used CDK in this region. Open
+CloudShell in ap-south-1, run `npx aws-cdk@latest bootstrap aws://<account id>/ap-south-1`, then choose *Redeploy
+this version*.
+
 **Option B: a personal sandbox from your laptop.**
 
 ```bash
