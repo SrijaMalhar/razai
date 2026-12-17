@@ -8,6 +8,7 @@ import { useLive } from '../api/useLive';
 import { LedgerStrip } from '../components/LedgerStrip';
 import { MapView } from '../components/MapView';
 import { RushTest } from '../components/RushTest';
+import { Compare } from '../components/Compare';
 import { PriorityList } from '../components/PriorityList';
 import { Escalations } from '../components/Escalations';
 import { EventFeed } from '../components/EventFeed';
@@ -37,7 +38,7 @@ function WeatherNote({ forecasts }: { forecasts: Record<string, Forecast | undef
 
 export function Coordinator() {
   const { data, error, loading } = useLive<Dashboard>('dashboard');
-  const [tab, setTab] = useState<'watch' | 'intake' | 'rush'>('watch');
+  const [tab, setTab] = useState<'watch' | 'intake' | 'rush' | 'compare'>('watch');
   if (loading && !data) return <div className="empty">Loading the drive…</div>;
   if (error && !data) return <div className="phone"><div className="error">{error.message}</div></div>;
   if (!data) return null;
@@ -62,10 +63,11 @@ export function Coordinator() {
         </div>
       </div>
       <div className="pane col" style={{ gap: 14 }}>
-        <div className="row">
+        <div className="row tabs">
           <button className={`btn small ${tab === 'watch' ? '' : 'ghost'}`} onClick={() => setTab('watch')}>Needs attention</button>
           <button className={`btn small ${tab === 'intake' ? '' : 'ghost'}`} onClick={() => setTab('intake')}>Log donations</button>
           <button className={`btn small ${tab === 'rush' ? '' : 'ghost'}`} onClick={() => setTab('rush')}>Rush test</button>
+          <button className={`btn small ${tab === 'compare' ? '' : 'ghost'}`} onClick={() => setTab('compare')}>vs group chat</button>
         </div>
         {tab === 'watch' ? (
           <>
@@ -83,8 +85,10 @@ export function Coordinator() {
             <div className="section-title">Log a bundle</div>
             <IntakeForm points={s.points} />
           </div>
-        ) : (
+        ) : tab === 'rush' ? (
           <RushTest />
+        ) : (
+          <Compare shelters={s.shelters} />
         )}
       </div>
     </div>
