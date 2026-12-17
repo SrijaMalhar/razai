@@ -11,7 +11,10 @@
     "dev:api": "npm start -w @razai/local",
     "build": "tsc -p tsconfig.json && vite build",
     "test": "npm test -w @razai/core",
-    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local"
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local",
+    "seed:cloud": "tsx scripts/seed-cloud.ts",
+    "seed": "npm run seed -w @razai/local",
+    "sandbox": "ampx sandbox"
   },
   "engines": {
     "node": ">=20"
