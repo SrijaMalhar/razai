@@ -9,5 +9,6 @@ export { K, GSI1 } from './keys.js';
 export * from './forecast.js';
 export * from './service.js';
 export * from './stream.js';
+export * from './receipt.js';
 export * from './table.js';
 export * from './seed.js';
