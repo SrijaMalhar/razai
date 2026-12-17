@@ -28,6 +28,15 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
   Needs older than 3 hours frost over and count for less until the caretaker taps "Still accurate".
 - **Donors hear back.** A donor who leaves an email gets "your blankets reached Kashmere Gate shelter" once
   the shelter confirms, through Amazon SNS.
+- **Caretakers can just speak.** A Hindi voice note on Telegram ("बीस और कंबल चाहिए") is transcribed by
+  Amazon Transcribe, read by a Strands agent on Amazon Bedrock (Nova 2 Lite), and turned into
+  "कंबल (Blankets): 40 → 60 · Yes / No". Nothing changes until the caretaker taps Yes. If the model is
+  unavailable, a keyword parser takes over and says so.
+- **Proof under pressure.** The coordinator's *Rush test* makes 50 test volunteers claim at once against the
+  live table and reports double-bookings (always 0), over-promised shelters (0) and whether the stock balanced.
+  It only runs on demo data and gives every test hold back.
+- **Why not a group chat?** A side-by-side replay on the drive's own numbers: the same volunteers and bundles,
+  coordinated by a group chat versus by Razai. It is a model of chat behaviour and is labelled as one.
 
 Razai stores nothing about the people staying in shelters. It tracks shelters, needs and bundles only.
 
@@ -37,10 +46,12 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 | --- | --- |
 | Sign-in, roles (coordinator, volunteer, caretaker) | Amazon Cognito |
 | API and live updates to every open screen | AWS AppSync (GraphQL query, mutation, subscription) |
-| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire` |
+| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire`, `razai-telegram`, `razai-voice` |
 | Ledger, transactions, change feed | Amazon DynamoDB with transactions and Streams |
 | 20-minute hold timers | Amazon EventBridge Scheduler (one schedule per claim, plus a 5-minute sweep) |
 | Donor receipts | Amazon SNS email |
+| Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
+| Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-south-1 (Mumbai) |
 
 All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
@@ -84,14 +95,19 @@ npm run seed:cloud                                          # add -- --reset to 
 
 Passwords for the demo accounts are written to `.demo-accounts.local.json`, which git ignores.
 
+To turn on voice notes, create a bot with @BotFather in Telegram, then run `npm run telegram:setup` and paste
+the token when asked. It goes straight into AWS Secrets Manager. Caretakers then tap **Connect Telegram** on
+their shelter page.
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-23 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
-12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, and redirect suggestions.
+37 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test and the
+Hindi keyword parser. `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
 
 ## What is real and what is demo
 
@@ -99,6 +115,8 @@ npm test
   They are not reports from real shelters.
 - "Seeded forecast" next to the weather means the local run used fixed lows instead of Open-Meteo.
 - No NGO partnership, delivery count or impact figure in this repository is real unless it says where it came from.
+- The group chat replay is a model of how volunteers act in a chat, run on demo data.
+- Rush test volunteers are named "Test volunteer N" and every hold they take is released at the end.
 
 ## Limitations
 
