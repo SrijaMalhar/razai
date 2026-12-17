@@ -72,6 +72,50 @@ const ledger = new Ledger({ doc, table: TABLE, scheduler, holdMinutes, forecasts
 ledgerRef = ledger;
 const service = new RazaiService({ ledger, forecasts, publish });
 
+// ---------------------------------------------------------------- DynamoDB Local stream -> same handler as the Lambda
+async function pollStream() {
+  const streams = new DynamoDBStreamsClient({ endpoint: ENDPOINT, region: 'ap-south-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
+  const desc = await client.send(new DescribeTableCommand({ TableName: TABLE }));
+  const arn = desc.Table?.LatestStreamArn;
+  if (!arn) return console.warn('No stream on the local table; re-routing will not run.');
+  const iterators = new Map<string, string | undefined>();
+  const refreshShards = async () => {
+    const s = await streams.send(new DescribeStreamCommand({ StreamArn: arn }));
+    for (const shard of s.StreamDescription?.Shards ?? []) {
+      if (!shard.ShardId || iterators.has(shard.ShardId)) continue;
+      const it = await streams.send(new GetShardIteratorCommand({ StreamArn: arn, ShardId: shard.ShardId, ShardIteratorType: 'LATEST' }));
+      iterators.set(shard.ShardId, it.ShardIterator);
+    }
+  };
+  await refreshShards();
+  let ticks = 0;
+  setInterval(async () => {
+    try {
+      if (++ticks % 20 === 0) await refreshShards();
+      for (const [shard, it] of iterators) {
+        if (!it) continue;
+        const out = await streams.send(new GetRecordsCommand({ ShardIterator: it }));
+        iterators.set(shard, out.NextShardIterator);
+        const recs = (out.Records ?? []).map((r: (typeof out.Records & object)[number]) => ({
+          eventName: r.eventName,
+          newImage: r.dynamodb?.NewImage ? unmarshall(r.dynamodb.NewImage as never) : undefined,
+          oldImage: r.dynamodb?.OldImage ? unmarshall(r.dynamodb.OldImage as never) : undefined,
+        }));
+        if (recs.length) {
+          const actions = await handleStream(recs, {
+            ledger,
+            publish,
+            onVerified: async (b) => console.log(`[receipt] would email the donor of ${b.id}: delivered to ${b.shelterId}`),
+          });
+          if (actions.length) console.log('[stream]', actions.join(' '));
+        }
+      }
+    } catch (e) {
+      console.error('[stream] poll failed', (e as Error).message);
+    }
+  }, 500);
+}
+
 // ---------------------------------------------------------------- HTTP
 async function callerFrom(req: http.IncomingMessage): Promise<Caller> {
   const userId = String(req.headers['x-razai-user'] ?? '');
@@ -166,6 +210,7 @@ async function resetAndSeed() {
 
 async function main() {
   if (!(await tableExists()) || process.argv.includes('--reset')) await resetAndSeed();
+  await pollStream();
   // Safety net for holds, in case a timer was lost (EventBridge Scheduler plays this role in AWS).
   setInterval(async () => {
     const n = await ledger.sweepExpiredHolds().catch(() => 0);
