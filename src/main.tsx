@@ -11,6 +11,9 @@ import './styles.css';
 const found = import.meta.glob('../amplify_outputs.json', { eager: true, import: 'default' });
 const outputs = Object.values(found)[0] as Record<string, unknown> | undefined;
 const CloudApp = lazy(() => import('./CloudApp'));
+// The donor page's public lookup: a Lambda function URL in the cloud, the local API otherwise.
+const custom = (outputs?.custom ?? {}) as { donorLookupUrl?: string };
+const lookupUrl = custom.donorLookupUrl ?? '/api/track';
 // The landing and the replay don't need the app itself, so it loads only when someone opens #/app.
 const LocalApp = lazy(() => import('./App').then((m) => ({ default: m.App })));
 
@@ -25,6 +28,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Routes
+      lookupUrl={lookupUrl}
       app={
         <Suspense fallback={<div className="empty">Loading…</div>}>
           {outputs ? <CloudApp outputs={outputs} /> : <LocalApp />}
