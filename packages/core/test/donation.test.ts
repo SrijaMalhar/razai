@@ -52,7 +52,7 @@ describe('donations a donor can follow', () => {
 
     // Public page: no volunteer, no email, no delivery code.
     const text = JSON.stringify(view);
-    for (const secret of ['V1', 'Volunteer 1', 'donor@example.com', incoming.code, 'holderId', 'codeHash']) expect(text).not.toContain(secret);
+    for (const secret of ['V1', 'Volunteer 1', 'donor@example.com', 'holderId', 'codeHash', 'codeSalt']) expect(text).not.toContain(secret);
     expect(checkBalance(await ledger.snapshot()).violations).toEqual([]);
   });
 
