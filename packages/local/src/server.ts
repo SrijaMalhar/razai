@@ -73,13 +73,20 @@ ledgerRef = ledger;
 const service = new RazaiService({ ledger, forecasts, publish });
 
 // ---------------------------------------------------------------- DynamoDB Local stream -> same handler as the Lambda
+/** Set by a reset: the table was dropped and made again, so the old stream is gone. */
+let streamStale = false;
+
 async function pollStream() {
   const streams = new DynamoDBStreamsClient({ endpoint: ENDPOINT, region: 'ap-south-1', credentials: { accessKeyId: 'local', secretAccessKey: 'local' } });
-  const desc = await client.send(new DescribeTableCommand({ TableName: TABLE }));
-  const arn = desc.Table?.LatestStreamArn;
-  if (!arn) return console.warn('No stream on the local table; re-routing will not run.');
+  let arn: string | undefined;
   const iterators = new Map<string, string | undefined>();
   const refreshShards = async () => {
+    const desc = await client.send(new DescribeTableCommand({ TableName: TABLE }));
+    if (desc.Table?.LatestStreamArn !== arn) {
+      arn = desc.Table?.LatestStreamArn;
+      iterators.clear();
+    }
+    if (!arn) return;
     const s = await streams.send(new DescribeStreamCommand({ StreamArn: arn }));
     for (const shard of s.StreamDescription?.Shards ?? []) {
       if (!shard.ShardId || iterators.has(shard.ShardId)) continue;
@@ -88,10 +95,14 @@ async function pollStream() {
     }
   };
   await refreshShards();
+  if (!arn) return console.warn('No stream on the local table; re-routing will not run.');
   let ticks = 0;
   setInterval(async () => {
     try {
-      if (++ticks % 20 === 0) await refreshShards();
+      if (streamStale || ++ticks % 20 === 0) {
+        streamStale = false;
+        await refreshShards();
+      }
       for (const [shard, it] of iterators) {
         if (!it) continue;
         const out = await streams.send(new GetRecordsCommand({ ShardIterator: it }));
@@ -204,6 +215,7 @@ async function resetAndSeed() {
   timers.clear();
   await dropTable(client, TABLE);
   await createTable(client, TABLE);
+  streamStale = true;
   const { bundles } = await seedDemo(ledger);
   console.log(`Seeded demo drive: ${bundles} bundles (all marked as demo data)`);
 }
