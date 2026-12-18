@@ -29,8 +29,8 @@ export async function subscribeDonor(email: string): Promise<void> {
   }
 }
 
-export async function sendReceipt(bundle: Bundle & { donorEmail: string }, shelterName: string): Promise<void> {
-  const { subject, body } = receiptText(bundle, shelterName);
+export async function sendReceipt(bundle: Bundle & { donorEmail: string }, shelterName: string, tempC?: number): Promise<void> {
+  const { subject, body } = receiptText(bundle, shelterName, tempC);
   await sns.send(
     new PublishCommand({
       TopicArn: env('RECEIPTS_TOPIC_ARN'),

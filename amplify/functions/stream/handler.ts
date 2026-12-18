@@ -6,7 +6,7 @@
  */
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import type { AttributeValue } from '@aws-sdk/client-dynamodb';
-import { handleStream } from '@razai/core';
+import { currentTempC, handleStream } from '@razai/core';
 import { ledger, publish } from '../shared/runtime';
 import { sendReceipt } from '../shared/receipts';
 
@@ -29,8 +29,10 @@ export const handler = async (event: StreamEvent) => {
     ledger: L,
     publish,
     onVerified: async (b) => {
-      const shelter = b.shelterId ? ((await L.shelterName(b.shelterId)) ?? 'the shelter') : 'the shelter';
-      await sendReceipt(b as typeof b & { donorEmail: string }, shelter);
+      const shelter = b.shelterId ? await L.shelter(b.shelterId) : undefined;
+      // Tonight's real temperature at the shelter, if Open-Meteo answers in time; otherwise the line is left out.
+      const tempC = shelter ? await currentTempC(shelter.lat, shelter.lng) : undefined;
+      await sendReceipt(b as typeof b & { donorEmail: string }, shelter?.name ?? 'the shelter', tempC);
     },
   });
   if (actions.length) console.log(JSON.stringify({ actions }));

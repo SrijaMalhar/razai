@@ -1138,7 +1138,11 @@ export class Ledger {
   }
 
   async shelterName(id: string): Promise<string | undefined> {
-    return (await this.get<Shelter>(K.shelter(id)))?.name;
+    return (await this.shelter(id))?.name;
+  }
+
+  async shelter(id: string): Promise<Shelter | undefined> {
+    return this.get<Shelter>(K.shelter(id));
   }
 
   async volunteerName(id: string): Promise<string | undefined> {
