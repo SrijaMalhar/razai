@@ -288,6 +288,8 @@ screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegr
 - One drive at a time. Multi-city drives would need a drive picker.
 - Routing is one pickup and one drop per run; no multi-stop planning.
 - SMS is not used: sending SMS in India needs DLT registration. Receipts go by email.
+- Voice notes need Amazon Transcribe, which accounts made with AWS's newer sign-up only get on the Paid Plan.
+  On the Free plan everything else works and the bot says it couldn't read the note.
 - SNS asks each donor to confirm their email once before receipts arrive.
 - A screen opened offline shows what the phone last saw. It can be out of date (it says how old), and
   anything tapped there is checked by the server when the signal returns.
