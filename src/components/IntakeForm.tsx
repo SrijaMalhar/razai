@@ -4,6 +4,7 @@ import { newRequestId, useSession } from '../api/session';
 import { RazaiApiError } from '../api/transport';
 import { ITEMS, ITEM_LABEL } from '../lib/format';
 import { LabelSheet } from './LabelSheet';
+import { DonorSlip } from './DonorSlip';
 
 const MAX_BATCH = 50;
 
@@ -19,11 +20,13 @@ export function IntakeForm({ points }: { points: CollectionPoint[] }) {
   const [count, setCount] = useState(1);
   const [email, setEmail] = useState('');
   const [made, setMade] = useState<Bundle[]>([]);
+  const [donation, setDonation] = useState<string>();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
   // One request id per bundle, kept until the whole batch is through: pressing the button again after a
   // failure re-sends the same ids, so bundles that did get logged come back as they are instead of twice.
-  const batch = useRef<{ key: string; ids: string[] } | undefined>(undefined);
+  // The donation code is kept the same way, so a retried batch stays one donation for the donor.
+  const batch = useRef<{ key: string; ids: string[]; donationCode?: string } | undefined>(undefined);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +38,19 @@ export function IntakeForm({ points }: { points: CollectionPoint[] }) {
 
     setError(undefined);
     setMade([]);
+    setDonation(undefined);
     setBusy(n === 1 ? 'Logging…' : `Logging 0 of ${n}…`);
+    if (!batch.current.donationCode) {
+      try {
+        const opened = await transport.call<{ code: string }>('openDonation', { pointId: input.pointId, requestId: newRequestId() });
+        batch.current.donationCode = opened.code;
+      } catch (err) {
+        setBusy(undefined);
+        setError(err instanceof RazaiApiError ? err.message : String(err));
+        return;
+      }
+    }
+    const donationCode = batch.current.donationCode;
     const results: (Bundle | undefined)[] = [];
     let firstError: string | undefined;
     let next = 0;
@@ -44,7 +59,7 @@ export function IntakeForm({ points }: { points: CollectionPoint[] }) {
       while (next < ids.length) {
         const i = next++;
         try {
-          results[i] = await transport.call<Bundle>('logBundle', { ...input, requestId: ids[i] });
+          results[i] = await transport.call<Bundle>('logBundle', { ...input, donationCode, requestId: ids[i] });
         } catch (err) {
           firstError ??= err instanceof RazaiApiError ? err.message : String(err);
         }
@@ -56,6 +71,7 @@ export function IntakeForm({ points }: { points: CollectionPoint[] }) {
 
     const ok = results.filter((b): b is Bundle => !!b);
     setMade(ok);
+    if (ok.length) setDonation(donationCode);
     setBusy(undefined);
     if (ok.length === n) {
       batch.current = undefined;
@@ -104,6 +120,7 @@ export function IntakeForm({ points }: { points: CollectionPoint[] }) {
         {busy ?? (count > 1 ? `Log ${Math.min(MAX_BATCH, count)} bundles and make labels` : 'Log bundle and make label')}
       </button>
       {error && <div className="error">{error}</div>}
+      {donation && <DonorSlip code={donation} bundles={made} />}
       <LabelSheet bundles={made} points={points} />
     </form>
   );
