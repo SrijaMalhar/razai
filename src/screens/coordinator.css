@@ -37,18 +37,6 @@
 .parts span::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.07); }
 .parts i { position: absolute; top: 0; left: 0; height: 3px; border-radius: 2px; background: var(--haldi); }
 
-.gauge { flex: none; }
-.gauge text { font-size: 12.5px; font-weight: 800; fill: var(--kapas); font-family: var(--font); }
-.g-track { fill: none; stroke: var(--neel-2); stroke-width: 6; }
-.g-got { fill: none; stroke: var(--hara); stroke-width: 6; }
-.g-coming { fill: none; stroke: var(--haldi); stroke-width: 6; }
-.g-empty { fill: none; stroke: var(--madder); stroke-width: 6; stroke-dasharray: 4 3; }
-.g-frost { fill: rgba(207, 221, 235, 0.12); stroke: rgba(207, 221, 235, 0.45); stroke-dasharray: 2 3; }
-.gauge.high text { fill: var(--madder-text); }
-.gauge.met text { fill: var(--hara); }
-.gauge.met .g-track { stroke: var(--hara); }
-.gauge.stale .g-track { stroke: #9fb3c9; }
-.gauge.stale text { fill: var(--pala); }
 
 /* map overlay */
 .map-tools { position: absolute; top: 12px; right: 12px; left: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; z-index: 600; pointer-events: none; }

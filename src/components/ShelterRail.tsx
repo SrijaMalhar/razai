@@ -1,6 +1,7 @@
 import type { Need, Shelter } from '@razai/core/types';
 import type { Priority } from '@razai/core/priority';
 import { ITEM_LABEL, ago } from '../lib/format';
+import './gauge.css';
 
 /** A small quilt patch: the ring fills solid as items arrive and stitched as they're on the way. */
 export function QuiltGauge(props: { requested: number; received: number; pledged: number; label: string; tone: string; size?: number }) {
