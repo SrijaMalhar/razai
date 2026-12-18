@@ -18,8 +18,10 @@ export interface RushReport {
   failed: number;
   /** Bundles that ended up with more than one holder. Must be 0. */
   doubleBooked: number;
-  /** Needs promised more than they asked for. Must be 0. */
+  /** Needs the rush pushed past what they asked for. Must be 0. */
   overPromised: number;
+  /** Needs already over-pledged before the rush, e.g. a shelter that lowered its need mid-route. Not the rush's doing. */
+  overBefore: number;
   balancedDuring: boolean;
   balancedAfter: boolean;
   released: number;
@@ -41,7 +43,7 @@ export async function rushTest(
 
   const report: RushReport = {
     volunteers: ids.length, taps: 0, won: 0, lostRace: 0, needFilled: 0, busy: 0, failed: 0,
-    doubleBooked: 0, overPromised: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
+    doubleBooked: 0, overPromised: 0, overBefore: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
   };
   const winners = new Map<string, string>(); // bundleId -> volunteer
   let waiting = ids;
@@ -81,7 +83,11 @@ export async function rushTest(
 
   const during = await ledger.snapshot();
   report.balancedDuring = checkBalance(during).ok;
-  report.overPromised = during.needs.filter((n) => n.remaining < 0).length;
+  // A need can already be over-pledged before the rush (its shelter lowered it while volunteers were on the way).
+  // Only count needs the rush itself pushed past what they asked for.
+  const remainingBefore = new Map(before.needs.map((n) => [`${n.shelterId}#${n.item}`, n.remaining]));
+  report.overBefore = before.needs.filter((n) => n.remaining < 0).length;
+  report.overPromised = during.needs.filter((n) => n.remaining < Math.min(0, remainingBefore.get(`${n.shelterId}#${n.item}`) ?? 0)).length;
   const held = during.bundles.filter((b) => b.state === 'RESERVED' && b.holderId?.startsWith(`test-${opts.runId}-`));
   report.doubleBooked += held.length - new Set(held.map((b) => b.id)).size;
 
