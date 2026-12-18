@@ -124,12 +124,16 @@ it never claims to be AWS. `npm run seed` resets the demo drive.
 ## Deploy to AWS
 
 **Option A: Amplify Hosting (gives a public URL, redeploys on every push).**
-In the AWS console, open Amplify in ap-south-1, choose *Deploy an app*, connect this GitHub repository and
-the `main` branch. [`amplify.yml`](amplify.yml) builds the backend and the web app.
+In the AWS console, open **Amplify Hosting** (`/amplify/apps`), choose *Create new app*, connect this GitHub
+repository and the `main` branch. [`amplify.yml`](amplify.yml) builds the backend and the web app. The newer
+*AWS Amplify (Gen 3)* console (`/amplifygen3`) does not read `amplify.yml` and would ship the web app without its
+backend, so don't create the app there.
+
+Any region with Bedrock cross-region inference works. AWS accounts made with the new sign-up flow are placed in
+a region by country (India goes to Sydney, `ap-southeast-2`); ours runs there.
 
 If the first build stops with `BootstrapNotDetectedError`, the account has never used CDK in this region. Open
-CloudShell in ap-south-1, run `npx aws-cdk@latest bootstrap aws://<account id>/ap-south-1`, then choose *Redeploy
-this version*.
+CloudShell, run `npx aws-cdk@latest bootstrap aws://<account id>/<region>`, then choose *Redeploy this version*.
 
 **Option B: a personal sandbox from your laptop.**
 
