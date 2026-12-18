@@ -36,6 +36,9 @@ export const DEMO = {
   seededLows: { 'S-KG': 5, 'S-YP': 4, 'S-JM': 6, 'S-RL': 6, 'S-SB': 5 } as Record<string, number>,
 };
 
+/** A made-up donation in the demo drive, labelled as demo data wherever it shows. */
+export const DEMO_DONATION_CODE = 'D-DEMO-2026';
+
 export function demoProfiles(): Profile[] {
   return [
     { userId: 'demo-coordinator', role: 'coordinator', name: 'Neha (coordinator)' },
@@ -52,10 +55,13 @@ export async function seedDemo(ledger: Ledger, opts: { profiles?: boolean } = {}
   }
   // One need nobody has confirmed for a while, so the demo shows how stale needs frost over and count for less.
   await ledger.backdateNeed('S-RL', 'JACKET_ADULT', 4);
+  // The gurudwara's blankets came from one donor, so the donor page has something to show: #/track/D-DEMO-2026.
+  const demoDonation = await ledger.openDonation({ pointId: 'P-GURUDWARA', code: DEMO_DONATION_CODE, seeded: true });
   let n = 0;
   for (const [pointId, item, qty, count] of DEMO.bundles) {
+    const donationCode = pointId === demoDonation.pointId && item === 'BLANKET' ? demoDonation.code : undefined;
     for (let i = 0; i < count; i++) {
-      await ledger.logBundle({ pointId, item, qty, actor: 'seed', seeded: true });
+      await ledger.logBundle({ pointId, item, qty, actor: 'seed', seeded: true, donationCode });
       n++;
     }
   }
