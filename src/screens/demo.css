@@ -50,8 +50,13 @@
   .demo { height: auto; min-height: 100vh; padding: 0 14px; }
   .demo-label { display: none; }
   .demo-body { grid-template-columns: 1fr; }
-  .demo-map { height: 460px; }
+  .demo-map { height: 380px; order: -1; }
+  .mini-phone { width: 100%; max-width: 340px; }
+  .scrub { position: sticky; bottom: 0; background: rgba(23, 32, 56, 0.96); z-index: 5; gap: 10px; }
+  .scrub .play { min-width: 88px; }
+  .ticks span { display: none; }
   .story-title { font-size: 30px; }
   .scrub .faint { display: none; }
   .demo-ledger .strip .term b { font-size: 24px; }
 }
+@media (max-width: 1000px) { .story { padding-bottom: 24px; } }
