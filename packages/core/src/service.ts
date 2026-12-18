@@ -6,7 +6,8 @@ import { detectEscalations } from './escalations.js';
 import { rankNeeds, suggestRuns } from './priority.js';
 import { rushTest } from './rush.js';
 import { compareCoordination } from './compare.js';
-import { ITEMS, type Item, type Role } from './types.js';
+import { distanceSource } from './geo.js';
+import { ITEMS, type CollectionPoint, type Item, type Role, type Shelter } from './types.js';
 
 export interface Caller {
   userId: string;
@@ -27,6 +28,8 @@ export interface ChangeNotice {
 export interface ServiceDeps {
   ledger: Ledger;
   forecasts: ForecastProvider;
+  /** Road routes between collection points and shelters (Amazon Location Service in the cloud). Optional: without it, distances are estimated. */
+  roads?: { refresh(points: CollectionPoint[], shelters: Shelter[]): Promise<void> };
   /** Tell every open screen that something changed. AppSync subscription in the cloud, SSE locally. */
   publish: (c: ChangeNotice) => Promise<void>;
   now?: () => Date;
@@ -105,7 +108,7 @@ export class RazaiService {
         write: false,
         run: async (_input, caller) => {
           const snap = await L.snapshot();
-          const forecasts = await deps.forecasts.get(snap.shelters);
+          const [forecasts] = await Promise.all([deps.forecasts.get(snap.shelters), deps.roads?.refresh(snap.points, snap.shelters)]);
           const now = this.now();
           const visibleSnap =
             caller.role === 'coordinator'
@@ -118,6 +121,7 @@ export class RazaiService {
             priorities: rankNeeds({ shelters: snap.shelters, needs: snap.needs, points: snap.points, now, forecasts }),
             escalations: caller.role === 'coordinator' ? detectEscalations(snap, now, forecasts) : [],
             forecasts,
+            distances: distanceSource(),
             events: caller.role === 'coordinator' ? await L.events(40) : [],
             now,
           };
@@ -129,7 +133,7 @@ export class RazaiService {
           requireRole(caller, 'volunteer');
           await L.ensureVolunteer(caller.userId, caller.name);
           const snap = await L.snapshot();
-          const forecasts = await deps.forecasts.get(snap.shelters);
+          const [forecasts] = await Promise.all([deps.forecasts.get(snap.shelters), deps.roads?.refresh(snap.points, snap.shelters)]);
           const active = snap.bundles.find(
             (b) => b.holderId === caller.userId && (b.state === 'RESERVED' || b.state === 'IN_TRANSIT'),
           );
@@ -152,6 +156,7 @@ export class RazaiService {
                 }),
             shelters: snap.shelters,
             points: snap.points,
+            distances: distanceSource(),
           };
         },
       },
