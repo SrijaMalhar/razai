@@ -5,6 +5,6 @@ export const track = defineFunction({
   entry: './handler.ts',
   runtime: 22,
   memoryMB: 256,
-  timeoutSeconds: 10,
+  timeoutSeconds: 20,
   resourceGroupName: 'data',
 });

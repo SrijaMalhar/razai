@@ -1,9 +1,10 @@
 /**
- * The donor page's lookup (Lambda function URL, no sign-in): GET ?code=D-7KQ2-M9XA.
- * Read-only on the ledger table. Answers only where each bundle of that donation is; see Ledger.trackDonation.
+ * The public pages' lookups (Lambda function URL, no sign-in), read-only on the ledger table:
+ *   GET ?code=D-7KQ2-M9XA   where each bundle of that donation is (Ledger.trackDonation)
+ *   GET ?report=night       the night report: totals, shelters, deliveries by time, seals (buildNightReport)
  */
-import { toClientError } from '@razai/core';
-import { ledger } from '../shared/runtime';
+import { buildNightReport, toClientError, type NightReport } from '@razai/core';
+import { forecasts, ledger } from '../shared/runtime';
 
 interface UrlEvent {
   requestContext?: { http?: { method?: string } };
@@ -11,6 +12,13 @@ interface UrlEvent {
 }
 
 const L = ledger();
+
+// The report reads the whole drive and re-checks every seal, so one warm function answers it at most once a minute.
+let report: { at: number; body: NightReport } | undefined;
+async function nightReport(): Promise<NightReport> {
+  if (!report || Date.now() - report.at > 60_000) report = { at: Date.now(), body: await buildNightReport(L, forecasts) };
+  return report.body;
+}
 
 function reply(status: number, body: unknown) {
   return {
@@ -27,6 +35,7 @@ export const handler = async (event: UrlEvent) => {
   }
   const code = (event.queryStringParameters?.code ?? '').slice(0, 20);
   try {
+    if (event.queryStringParameters?.report === 'night') return reply(200, { ok: true, result: await nightReport() });
     return reply(200, { ok: true, result: await L.trackDonation(code) });
   } catch (e) {
     const error = toClientError(e);
