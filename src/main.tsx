@@ -1,6 +1,5 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
 import { Routes } from './Routes';
 import '@fontsource-variable/bricolage-grotesque';
 import '@fontsource/tiro-devanagari-hindi/devanagari-400.css';
@@ -12,6 +11,8 @@ import './styles.css';
 const found = import.meta.glob('../amplify_outputs.json', { eager: true, import: 'default' });
 const outputs = Object.values(found)[0] as Record<string, unknown> | undefined;
 const CloudApp = lazy(() => import('./CloudApp'));
+// The landing and the replay don't need the app itself, so it loads only when someone opens #/app.
+const LocalApp = lazy(() => import('./App').then((m) => ({ default: m.App })));
 
 // Production builds keep the app's own files on the phone (see pwa/sw.js), so it opens with no signal.
 // Not in development, where Vite serves files that change on every save.
@@ -25,13 +26,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Routes
       app={
-        outputs ? (
-          <Suspense fallback={<div className="empty">Loading…</div>}>
-            <CloudApp outputs={outputs} />
-          </Suspense>
-        ) : (
-          <App />
-        )
+        <Suspense fallback={<div className="empty">Loading…</div>}>
+          {outputs ? <CloudApp outputs={outputs} /> : <LocalApp />}
+        </Suspense>
       }
     />
   </StrictMode>,
