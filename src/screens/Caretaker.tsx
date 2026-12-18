@@ -129,7 +129,9 @@ export function Caretaker() {
                   {i.state === 'RESERVED'
                     ? t('picking up', 'उठा रहे हैं')
                     : i.state === 'IN_TRANSIT'
-                      ? t('on the way', 'रास्ते में')
+                      ? i.etaAt
+                        ? t(`on the way, about ${clock(i.etaAt)}`, `रास्ते में, लगभग ${clock(i.etaAt)} तक`)
+                        : t('on the way', 'रास्ते में')
                       : t('handed over, please confirm', 'सौंप दिया, कृपया पक्का करें')}
                 </div>
               </div>
