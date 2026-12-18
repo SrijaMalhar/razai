@@ -14,6 +14,7 @@
     "test:web": "vitest run src",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local",
     "seed:cloud": "tsx scripts/seed-cloud.ts",
+    "check:cloud": "tsx scripts/check-cloud.ts",
     "seed": "npm run seed -w @razai/local",
     "sandbox": "ampx sandbox",
     "telegram:setup": "tsx scripts/telegram-setup.ts",
