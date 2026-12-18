@@ -1,6 +1,6 @@
 import type { Ledger } from './ledger.js';
 import type { ChangeNotice } from './service.js';
-import type { Bundle, Item, Need } from './types.js';
+import type { Bundle, Item, Need, RedirectSuggestion } from './types.js';
 
 export interface StreamRecordLite {
   eventName?: 'INSERT' | 'MODIFY' | 'REMOVE' | string;
@@ -14,6 +14,8 @@ export interface StreamDeps {
   publish: (c: ChangeNotice) => Promise<void>;
   /** Called once per bundle that just became VERIFIED. Used for the donor receipt. */
   onVerified?: (bundle: Bundle) => Promise<void>;
+  /** Called once per new re-route suggestion. Used to tell the volunteer on Telegram. Failures never stop the replan. */
+  onSuggested?: (s: RedirectSuggestion) => Promise<void>;
   now?: () => Date;
 }
 
@@ -50,6 +52,13 @@ export async function handleStream(records: StreamRecordLite[], deps: StreamDeps
   for (const { shelterId, item } of replan.values()) {
     const made = await deps.ledger.suggestRedirects({ shelterId, item });
     actions.push(`replan:${shelterId}:${item}:${made.length}`);
+    for (const sug of made) {
+      try {
+        await deps.onSuggested?.(sug);
+      } catch {
+        actions.push(`alert-failed:${sug.bundleId}`);
+      }
+    }
     await deps.publish({ driveId: deps.ledger.driveId, kind: 'redirectSuggested', at: now(), shelterId });
   }
   return actions;
