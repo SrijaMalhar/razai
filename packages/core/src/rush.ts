@@ -27,6 +27,8 @@ export interface RushReport {
    * Shows what the transaction prevents. Absent if the comparison could not run.
    */
   naive?: { taps: number; bundles: number; told: number; doubleBooked: number; extraPromises: number; worst: number };
+  /** Taps whose answer was "lost on a bad signal", so the phone sent the same claim again. */
+  resent: number;
   balancedDuring: boolean;
   balancedAfter: boolean;
   released: number;
@@ -48,7 +50,7 @@ export async function rushTest(
 
   const report: RushReport = {
     volunteers: ids.length, taps: 0, won: 0, lostRace: 0, needFilled: 0, busy: 0, failed: 0,
-    doubleBooked: 0, overPromised: 0, overBefore: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
+    doubleBooked: 0, overPromised: 0, overBefore: 0, resent: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
   };
   const winners = new Map<string, string>(); // bundleId -> volunteer
   let waiting = ids;
@@ -70,8 +72,15 @@ export async function rushTest(
         // Most people tap the first card they see.
         const pick = pickFor(i);
         report.taps++;
+        const req = { bundleId: pick.bundleId, shelterId: pick.shelterId, volunteerId, requestId: `rush-${opts.runId}-${wave}-${volunteerId}` };
         try {
-          await ledger.claim({ bundleId: pick.bundleId, shelterId: pick.shelterId, volunteerId, requestId: `rush-${opts.runId}-${wave}-${volunteerId}` });
+          // One in five phones in the first wave is on a bad signal: the claim reaches the server but the answer
+          // never comes back, so the phone sends the very same claim again. The request id makes that one claim.
+          if (wave === 0 && i % 5 === 4) {
+            report.resent++;
+            await ledger.claim(req).catch(() => undefined);
+          }
+          await ledger.claim(req);
           if (winners.has(pick.bundleId)) report.doubleBooked++;
           winners.set(pick.bundleId, volunteerId);
           report.won++;
