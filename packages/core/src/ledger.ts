@@ -585,7 +585,7 @@ export class Ledger {
                 TableName: this.table,
                 Key: K.bundle(bundle.id),
                 UpdateExpression:
-                  'SET #state = :available, version = version + :one REMOVE holderId, shelterId, holdExpiresAt, reservedAt, codeHash, codeSalt, codeAttempts',
+                  'SET #state = :available, version = version + :one REMOVE holderId, shelterId, holdExpiresAt, holdWarnedAt, reservedAt, codeHash, codeSalt, codeAttempts',
                 ConditionExpression: '#state = :reserved AND holderId = :v AND version = :ver',
                 ExpressionAttributeNames: { '#state': 'state' },
                 ExpressionAttributeValues: {
@@ -635,6 +635,37 @@ export class Ledger {
       }
     }
     return n;
+  }
+
+  /**
+   * Holds that end within the next few minutes and whose holder hasn't been warned yet. Each is marked as warned
+   * in the same write (conditional on it still being that hold), so a warning goes out once per hold even if two
+   * sweeps overlap.
+   */
+  async holdsEndingSoon(withinMinutes: number): Promise<Bundle[]> {
+    const snap = await this.snapshot();
+    const now = this.now();
+    const until = this.plusMinutes(withinMinutes);
+    const out: Bundle[] = [];
+    for (const b of snap.bundles) {
+      if (b.state !== 'RESERVED' || !b.holdExpiresAt || b.holdExpiresAt <= now || b.holdExpiresAt > until || b.holdWarnedAt) continue;
+      try {
+        await this.doc.send(
+          new UpdateCommand({
+            TableName: this.table,
+            Key: K.bundle(b.id),
+            UpdateExpression: 'SET holdWarnedAt = :now',
+            ConditionExpression: '#state = :reserved AND holdExpiresAt = :exp AND attribute_not_exists(holdWarnedAt)',
+            ExpressionAttributeNames: { '#state': 'state' },
+            ExpressionAttributeValues: { ':now': now, ':reserved': 'RESERVED', ':exp': b.holdExpiresAt },
+          }),
+        );
+        out.push(b);
+      } catch (e) {
+        if (!isConditionalFail(e)) throw e;
+      }
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- pickup and delivery
@@ -1149,7 +1180,13 @@ export class Ledger {
     const profile = await this.getProfile(link.userId);
     if (!profile) return undefined;
     await this.doc.send(new PutCommand({ TableName: this.table, Item: { ...K.telegram(chatId), kind: 'telegram', userId: link.userId, linkedAt: this.now() } }));
+    await this.doc.send(new PutCommand({ TableName: this.table, Item: { ...K.telegramUser(link.userId), kind: 'telegramUser', chatId, linkedAt: this.now() } }));
     return profile;
+  }
+
+  /** The Telegram chat linked to this user, if they connected one. */
+  async chatFor(userId: string): Promise<string | undefined> {
+    return (await this.get<{ chatId: string }>(K.telegramUser(userId)))?.chatId;
   }
 
   async profileForChat(chatId: string): Promise<Profile | undefined> {
@@ -1205,6 +1242,10 @@ export class Ledger {
 
   async shelter(id: string): Promise<Shelter | undefined> {
     return this.get<Shelter>(K.shelter(id));
+  }
+
+  async pointName(id: string): Promise<string | undefined> {
+    return (await this.get<CollectionPoint>(K.point(id)))?.name;
   }
 
   async volunteerName(id: string): Promise<string | undefined> {

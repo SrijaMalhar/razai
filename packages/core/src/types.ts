@@ -86,6 +86,8 @@ export interface Bundle {
   holderId?: string;
   shelterId?: string;
   holdExpiresAt?: string;
+  /** Set once the holder has been told their hold is about to end. */
+  holdWarnedAt?: string;
   reservedAt?: string;
   pickedUpAt?: string;
   /** Pickup time + estimated ride + 20 min. Past this, the coordinator is asked to check on the volunteer. */
