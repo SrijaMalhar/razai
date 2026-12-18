@@ -43,6 +43,11 @@ describe('bundle lifecycle', () => {
     const picked = await ledger.pickup({ bundleId: b!.id, scannedId: typed, volunteerId: 'V2', requestId: randomUUID() });
     expect(picked.state).toBe('IN_TRANSIT');
     expect(picked.expectedBy).toBeTruthy();
+    // The caretaker sees an arrival time, before the point where the coordinator would be asked to check in.
+    const [inc] = (await ledger.incomingFor('S-SKK')).filter((i) => i.bundleId === b!.id);
+    expect(inc?.etaAt).toBeTruthy();
+    expect(Date.parse(inc!.etaAt!)).toBeGreaterThanOrEqual(Date.parse(picked.pickedUpAt!));
+    expect(Date.parse(inc!.etaAt!)).toBeLessThan(Date.parse(picked.expectedBy!));
   });
 
   it('verifies delivery only with the caretaker code, and locks after five wrong tries', async () => {
