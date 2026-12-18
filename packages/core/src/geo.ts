@@ -11,7 +11,7 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
 
 /**
  * Road distance estimate when no routing service is available.
- * Delhi roads run about 1.35x the straight line on short trips; Amazon Location Service replaces this in the cloud.
+ * Delhi roads run about 1.35x the straight line on short trips.
  */
 export function roadKmEstimate(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   return haversineKm(a, b) * 1.35;
