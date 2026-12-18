@@ -149,6 +149,41 @@ export class Ledger {
   }
 
   /** Create the volunteer record on first use; never touches an existing one. */
+  /**
+   * For the rush test's side-by-side only: the same taps, done the way a simple app does it. Read the bundle,
+   * and if it looks free, write yourself in with no condition. Runs on throwaway copies under their own key
+   * (never on real bundles, and the stream ignores them), which are deleted afterwards.
+   * Returns, for each bundle, how many people were told they got it.
+   */
+  async naiveRace(runId: string, taps: { volunteerId: string; bundleId: string }[]): Promise<Map<string, number>> {
+    const pk = `RACE#${runId}`;
+    const ids = [...new Set(taps.map((t) => t.bundleId))];
+    await Promise.all(ids.map((id) => this.doc.send(new PutCommand({ TableName: this.table, Item: { PK: pk, SK: `B#${id}`, kind: 'race-copy', state: 'AVAILABLE' } }))));
+    const told = new Map<string, number>(ids.map((id) => [id, 0]));
+    try {
+      await Promise.all(
+        taps.map(async ({ volunteerId, bundleId }) => {
+          const key = { PK: pk, SK: `B#${bundleId}` };
+          const seen = await this.doc.send(new GetCommand({ TableName: this.table, Key: key, ConsistentRead: true }));
+          if (seen.Item?.state !== 'AVAILABLE') return;
+          await this.doc.send(
+            new UpdateCommand({
+              TableName: this.table,
+              Key: key,
+              UpdateExpression: 'SET #state = :r, holderId = :v',
+              ExpressionAttributeNames: { '#state': 'state' },
+              ExpressionAttributeValues: { ':r': 'RESERVED', ':v': volunteerId },
+            }),
+          );
+          told.set(bundleId, (told.get(bundleId) ?? 0) + 1);
+        }),
+      );
+    } finally {
+      await Promise.all(ids.map((id) => this.doc.send(new DeleteCommand({ TableName: this.table, Key: { PK: pk, SK: `B#${id}` } })).catch(() => undefined)));
+    }
+    return told;
+  }
+
   async ensureVolunteer(id: string, name: string): Promise<void> {
     try {
       await this.doc.send(
