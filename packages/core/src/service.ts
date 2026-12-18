@@ -183,6 +183,21 @@ export class RazaiService {
         },
       },
 
+      custody: {
+        write: false,
+        run: async (input, caller) => {
+          requireRole(caller, 'coordinator');
+          return L.custody(str(input, 'bundleId'));
+        },
+      },
+      auditCustody: {
+        write: false,
+        run: async (_input, caller) => {
+          requireRole(caller, 'coordinator');
+          return L.auditCustody();
+        },
+      },
+
       // ------------------------------------------------------------ coordinator
       logBundle: {
         write: true,
