@@ -83,6 +83,8 @@ export function messageHi(msg: string): string {
     'Lots of claims at once. Tap again.': 'एक साथ बहुत लोग ले रहे हैं। फिर से दबाएँ।',
     'The need kept changing while saving. Try again.': 'सेव करते समय ज़रूरत बदलती रही। फिर से कोशिश करें।',
     'You already have a run. Finish or release it first.': 'आपके पास पहले से एक रन है। पहले उसे पूरा करें या छोड़ें।',
+    'You are set to not riding. Switch on "I can ride now" to take a run.': 'आप अभी "नहीं चला रहे" पर हैं। रन लेने के लिए "मैं अभी चला सकता/सकती हूँ" दबाएँ।',
+    'Finish or give back your run before going off for the night.': 'रात के लिए बंद करने से पहले अपना रन पूरा करें या लौटा दें।',
     'That shelter no longer needs a bundle this size. Pick another run.': 'उस शेल्टर को अब इतना बड़ा बंडल नहीं चाहिए। कोई और रन चुनें।',
     'That shelter filled up in the meantime. Ask the coordinator for a new destination.':
       'इस बीच वह शेल्टर भर गया। नई जगह के लिए कोऑर्डिनेटर से पूछें।',

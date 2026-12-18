@@ -400,3 +400,7 @@ ol.steps time { color: var(--ink-3); min-width: 64px; font-variant-numeric: tabu
 /* ---------- rush test: the same taps without the transaction */
 .naive { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .naive .cmp-big { font-size: 26px; }
+
+/* ---------- volunteer availability */
+.card.off { display: flex; flex-direction: column; gap: 10px; }
+.btn.going-home { align-self: center; margin-top: 4px; }

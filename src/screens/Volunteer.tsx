@@ -17,6 +17,8 @@ interface MyRuns {
   activePoint?: CollectionPoint;
   redirects: RedirectSuggestion[];
   options: RunOption[];
+  /** False once the volunteer has said they can't ride now. */
+  available?: boolean;
   shelters: Shelter[];
   points: CollectionPoint[];
 }
@@ -231,7 +233,17 @@ export function Volunteer() {
         </div>
       )}
 
-      {!a && (
+      {!a && data.available === false && (
+        <div className="card off">
+          <h1>{t("You're off for now", 'अभी आप छुट्टी पर हैं')}</h1>
+          <p className="muted">{t("Runs won't be offered to you, and the coordinator sees you're not riding.", 'आपको रन नहीं दिखाए जाएँगे, और कोऑर्डिनेटर को दिखेगा कि आप अभी नहीं चला रहे।')}</p>
+          <button className="btn big" disabled={busy === 'avail' || offline} onClick={() => void act('avail', 'setAvailable', { available: true })}>
+            {t('I can ride now', 'मैं अभी चला सकता/सकती हूँ')}
+          </button>
+        </div>
+      )}
+
+      {!a && data.available !== false && (
         <>
           <div className="spread">
             <h1>{t('Best run for you now', 'अभी आपके लिए सबसे अच्छा रन')}</h1>
@@ -278,6 +290,9 @@ export function Volunteer() {
               </div>
             </div>
           ))}
+          <button className="btn ghost small going-home" disabled={busy === 'avail' || offline} onClick={() => void act('avail', 'setAvailable', { available: false })}>
+            {t("Done for tonight? Stop getting runs", 'आज के लिए बस? रन लेना बंद करें')}
+          </button>
         </>
       )}
     </div>
