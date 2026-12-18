@@ -2,7 +2,7 @@ import { defineBackend } from '@aws-amplify/backend';
 import { Duration, Names, RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { AttributeType, BillingMode, ProjectionType, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
-import { FilterCriteria, FilterRule, FunctionUrl, FunctionUrlAuthType, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { FilterCriteria, FilterRule, FunctionUrl, FunctionUrlAuthType, HttpMethod, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
@@ -16,8 +16,9 @@ import { stream } from './functions/stream/resource';
 import { expire } from './functions/expire/resource';
 import { telegram } from './functions/telegram/resource';
 import { voice } from './functions/voice/resource';
+import { track } from './functions/track/resource';
 
-const backend = defineBackend({ auth, data, rpc, stream, expire, telegram, voice });
+const backend = defineBackend({ auth, data, rpc, stream, expire, telegram, voice, track });
 
 // Everything below lives in the data stack, next to the API and the three functions.
 const stack = backend.data.stack;
@@ -26,6 +27,7 @@ const streamFn = backend.stream.resources.lambda;
 const expireFn = backend.expire.resources.lambda;
 const telegramFn = backend.telegram.resources.lambda;
 const voiceFn = backend.voice.resources.lambda;
+const trackFn = backend.track.resources.lambda;
 
 // ------------------------------------------------------------------ sign-in that lasts a drive night
 // A volunteer can be out of signal for a long stretch. With Cognito's default 1-hour tokens the app would
@@ -55,7 +57,9 @@ table.addGlobalSecondaryIndex({
 });
 
 for (const fn of [rpcFn, streamFn, expireFn, telegramFn, voiceFn]) table.grantReadWriteData(fn);
-for (const f of [backend.rpc, backend.stream, backend.expire, backend.telegram, backend.voice]) f.addEnvironment('RAZAI_TABLE', table.tableName);
+// The donor page's lookup is public, so its function can only read.
+table.grantReadData(trackFn);
+for (const f of [backend.rpc, backend.stream, backend.expire, backend.telegram, backend.voice, backend.track]) f.addEnvironment('RAZAI_TABLE', table.tableName);
 
 // ------------------------------------------------------------------ 20-minute holds: one EventBridge schedule per claim
 const groupName = `razai-holds-${Names.uniqueResourceName(stack, { maxLength: 40 }).toLowerCase()}`.slice(0, 64);
@@ -123,6 +127,14 @@ for (const [fn, f] of [[telegramFn, backend.telegram], [voiceFn, backend.voice],
   botSecret.grantRead(fn);
   f.addEnvironment('TELEGRAM_SECRET_ARN', botSecret.secretArn);
 }
+
+// ------------------------------------------------------------------ donor page: where did my donation go?
+// No sign-in: a donor only has the code from the desk. Read-only, GET only, and the answer names no person.
+const donorLookup = new FunctionUrl(stack, 'DonorLookup', {
+  function: trackFn,
+  authType: FunctionUrlAuthType.NONE,
+  cors: { allowedOrigins: ['*'], allowedMethods: [HttpMethod.GET], maxAge: Duration.hours(1) },
+});
 
 const webhook = new FunctionUrl(stack, 'TelegramWebhook', { function: telegramFn, authType: FunctionUrlAuthType.NONE });
 voiceFn.grantInvoke(telegramFn);
@@ -223,6 +235,8 @@ backend.addOutput({
     ledgerTable: table.tableName,
     region: Stack.of(table).region,
     telegramWebhookUrl: webhook.url,
+    // Read by the web app's donor page (#/track).
+    donorLookupUrl: donorLookup.url,
     telegramSecretArn: botSecret.secretArn,
     // Read by scripts/check-cloud.ts to report on hold timers and receipt subscriptions.
     holdScheduleGroup: holdGroup.ref,
