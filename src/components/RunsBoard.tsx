@@ -13,6 +13,9 @@ export function RunsBoard({ snapshot }: { snapshot: Snapshot }) {
   const [lookup, setLookup] = useState('');
   const runs = activeRuns(snapshot, new Date().toISOString());
   const times = deliveryTimes(snapshot.bundles);
+  // Rush-test volunteers are not people; leave them out of the head count.
+  const people = snapshot.volunteers.filter((v) => !v.id.startsWith('test-'));
+  const riding = people.filter((v) => v.available !== false).length;
   const find = () => {
     const typed = lookup.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const hit = snapshot.bundles.find((b) => b.id.toUpperCase().replace(/[^A-Z0-9]/g, '') === typed);
@@ -27,6 +30,7 @@ export function RunsBoard({ snapshot }: { snapshot: Snapshot }) {
           <div><b className="num">{mins(times.avgRideMin)}</b><span>average pickup to confirmed</span></div>
           <div><b className="num">{mins(times.avgClaimToVerifiedMin)}</b><span>average claim to confirmed</span></div>
           <div><b className="num">{mins(times.slowestRideMin)}</b><span>slowest pickup to confirmed</span></div>
+          <div><b className="num">{riding}</b><span>volunteers who can ride now{people.length > riding ? `, ${people.length - riding} done for tonight` : ''}</span></div>
         </div>
         <div className="faint" style={{ marginTop: 6 }}>Only deliveries the shelter confirmed are counted.</div>
       </div>
