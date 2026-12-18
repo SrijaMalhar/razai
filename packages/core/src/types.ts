@@ -232,6 +232,35 @@ export interface CustodyCheck {
   unsealed?: boolean;
   /** What failed, in words, when intact is false. */
   problem?: string;
+  /** When the step that no longer matches its seal happened. */
+  brokenAt?: string;
   /** First 12 characters of the latest seal, for showing. */
   seal?: string;
+}
+
+/**
+ * The public end-of-night page: what reached each shelter and whether it got there before the cold did.
+ * Totals and times only. No volunteer, caretaker, donor or resident appears in it.
+ */
+export interface NightReport {
+  generatedAt: string;
+  /** True when any of it is demo data. */
+  seeded: boolean;
+  totals: { donated: number; verified: number; onTheWay: number; atDesks: number };
+  needs: { met: number; total: number };
+  /** Items confirmed before each shelter's coldest hour, over all shelters with a forecast. */
+  beforeColdest: { items: number; of: number };
+  custody: { bundles: number; steps: number; broken: number; unsealed: number };
+  shelters: {
+    id: string;
+    name: string;
+    area: string;
+    asked: number;
+    received: number;
+    onTheWay: number;
+    /** Confirmed deliveries, as times and sizes only. */
+    deliveries: { at: string; qty: number }[];
+    forecast?: { source: 'open-meteo' | 'seeded'; coldestC: number; coldestAt: string; hours: { at: string; tempC: number }[] };
+    beforeColdest?: number;
+  }[];
 }

@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { Bundle, BundleState, LedgerEvent } from './types.js';
+import type { Bundle, BundleState, CustodyCheck, LedgerEvent } from './types.js';
+
+export type { CustodyCheck };
 
 /**
  * Chain of custody. Every step that moves a bundle (logged, claimed, released, picked up, handed over, verified,
@@ -32,18 +34,6 @@ const AFTER: Partial<Record<LedgerEvent['type'], BundleState>> = {
   VERIFIED: 'VERIFIED',
 };
 
-export interface CustodyCheck {
-  bundleId: string;
-  /** Sealed steps found on the chain, oldest first. */
-  steps: number;
-  intact: boolean;
-  /** The bundle was logged before seals existed; nothing to check. */
-  unsealed?: boolean;
-  /** What failed, in words, when intact is false. */
-  problem?: string;
-  /** First 12 characters of the latest seal, for showing. */
-  seal?: string;
-}
 
 /**
  * Walk the chain from the first step and check each seal, then check the bundle as it stands agrees with
@@ -65,7 +55,7 @@ export function verifyCustody(bundle: Pick<Bundle, 'id' | 'state' | 'shelterId' 
   for (let e = byPrev.get(cur); e; e = byPrev.get(cur)) {
     first ??= e;
     if (sealOf(e.prev, e) !== e.seal) {
-      return { bundleId: bundle.id, steps, intact: false, problem: `the ${label(e.type)} step at ${e.at} was changed after it was sealed` };
+      return { bundleId: bundle.id, steps, intact: false, brokenAt: e.at, problem: `the ${label(e.type)} step was changed after it was sealed` };
     }
     if (e.bundleId !== bundle.id) return { bundleId: bundle.id, steps, intact: false, problem: 'a step from another bundle is in this chain' };
     state = AFTER[e.type] ?? state;
