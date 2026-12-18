@@ -6,6 +6,7 @@
 Winter relief that reaches the right shelter.</p>
 
 <p align="center"><a href="https://main.d243ocix5njrac.amplifyapp.com">Live on AWS</a> ·
+<a href="https://main.d243ocix5njrac.amplifyapp.com/#/demo">Watch a drive night</a> ·
 <a href="#how-a-bundle-moves">How it works</a> ·
 <a href="#built-on-aws">Architecture</a> ·
 <a href="#run-it-locally">Run it locally</a></p>
@@ -14,6 +15,15 @@ Every December, blanket drives run on WhatsApp groups and spreadsheets. Two volu
 while another goes without. Nobody can say where 300 donated blankets actually ended up.
 Razai treats each bundle like money in a bank ledger: it is always in exactly one place, it can only be
 promised to one volunteer at a time, and it only counts as delivered when the shelter confirms it.
+
+<img src="docs/media/shots/landing.png" alt="Razai's landing page: a WhatsApp group chat where Ravi and Aisha both ride off with the same bundle, next to Razai at the same moment showing Aisha her next best run because Ravi already reserved that bundle">
+
+## The night map
+
+| The coordinator's night map | Watch a drive night, no sign-in |
+|---|---|
+| <img src="docs/media/shots/coordinator-night-map.png" width="440" alt="Coordinator screen: the stock equation across the top, tonight's cold curve, shelters as quilt patches whose rings fill as items arrive, runs drawn as stitched threads from the desks, riders as dots, and cards for what needs the coordinator now"> | <img src="docs/media/shots/demo-night.png" width="440" alt="The recorded drive night at 7:31 PM: Kashmere Gate is full, and Razai suggests Ravi take his 10 blankets on to Yamuna Pushta; his phone shows Go there instead"> |
+| Shelters are quilt patches: the ring fills solid as items arrive and stitched while they're on the way. Runs are threads from the desk, dashed until the shelter confirms. The red glow is how much a shelter is still missing tonight. | 14 steps of an evening recorded through the real API on the demo data (`npm run record:night`): the race, a shelter filling up mid-ride, the re-route, delivery codes, the frost. Every frame is the dashboard as the API returned it. |
 
 ## See it work
 
@@ -32,7 +42,7 @@ Recorded in local mode on the seeded demo drive.
 
 | Who needs help most | Needs attention | Rush test | Group chat vs Razai |
 |---|---|---|---|
-| <img src="docs/media/shots/coordinator-priority.png" width="200" alt="Shelters ranked by priority with their reasons"> | <img src="docs/media/shots/coordinator-attention.png" width="200" alt="Coordinator watchlist: nobody taking blankets to Yamuna Pushta, a frosted need at Roshanara"> | <img src="docs/media/shots/coordinator-rush.png" width="200" alt="142 taps in 1.9 s, 0 bundles promised to two people"> | <img src="docs/media/shots/coordinator-compare.png" width="200" alt="Group chat covers 59% of tonight's need, Razai 91%, on the same demo drive"> |
+| <img src="docs/media/shots/coordinator-priority.png" width="200" alt="Shelters ranked by priority with their reasons"> | <img src="docs/media/shots/coordinator-attention.png" width="200" alt="Coordinator watchlist: nobody taking blankets to Yamuna Pushta, a frosted need at Roshanara"> | <img src="docs/media/shots/coordinator-rush.png" width="200" alt="140 taps in 1.5 s, 0 bundles promised to two people, and the same taps without the transaction promising one bundle to many"> | <img src="docs/media/shots/coordinator-compare.png" width="200" alt="Group chat covers 51% of tonight's need, Razai 83%, on the same demo drive"> |
 
 <img src="docs/media/shots/coordinator-strip.png" alt="The stock strip: 245 donated = 235 available + 10 reserved + 0 on the way + 0 handed over + 0 verified. Every item accounted for.">
 
@@ -101,6 +111,8 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 ## Legend
 
 <img src="docs/media/legend.svg" alt="Map: dark square collection point with items ready; shelter circles red high, amber medium, green met, pale frosted when not confirmed for 3 hours; dashed blue reserved run; solid amber on the way. Bundle states: AVAILABLE, RESERVED (20-minute hold), IN_TRANSIT, HANDED_OVER, VERIFIED.">
+
+On the night map: a white square is a collection desk, a ring is a shelter (green arrived, amber stitched on the way, red stitched nothing yet), a dotted blue thread is a reserved run, a moving amber stitch is a run on the road, a faint green line is a delivered one, and a frosted halo is a need nobody has confirmed lately.
 
 | Tag | Meaning |
 |---|---|
