@@ -22,6 +22,11 @@ export interface RushReport {
   overPromised: number;
   /** Needs already over-pledged before the rush, e.g. a shelter that lowered its need mid-route. Not the rush's doing. */
   overBefore: number;
+  /**
+   * The first wave's taps again, done the simple way (read, then write with no condition) on throwaway copies.
+   * Shows what the transaction prevents. Absent if the comparison could not run.
+   */
+  naive?: { taps: number; bundles: number; told: number; doubleBooked: number; extraPromises: number; worst: number };
   balancedDuring: boolean;
   balancedAfter: boolean;
   released: number;
@@ -47,6 +52,7 @@ export async function rushTest(
   };
   const winners = new Map<string, string>(); // bundleId -> volunteer
   let waiting = ids;
+  let firstWave: { volunteerId: string; bundleId: string }[] = [];
 
   // Wave 1: everyone sees the same top three runs and most tap the first.
   // Waves 2 and 3: whoever lost looks again, like the app suggests, and spreads over what is still free.
@@ -57,10 +63,12 @@ export async function rushTest(
       now: opts.now(), forecasts: opts.forecasts, limit: wave === 0 ? 3 : 6,
     });
     if (!options.length) break;
+    const pickFor = (i: number) => (wave === 0 ? options[i % 10 < 6 ? 0 : i % 10 < 9 ? 1 : 2] : options[i % options.length]) ?? options[0]!;
+    if (wave === 0) firstWave = waiting.map((volunteerId, i) => ({ volunteerId, bundleId: pickFor(i).bundleId }));
     const results = await Promise.all(
       waiting.map(async (volunteerId, i) => {
         // Most people tap the first card they see.
-        const pick = (wave === 0 ? options[i % 10 < 6 ? 0 : i % 10 < 9 ? 1 : 2] : options[i % options.length]) ?? options[0]!;
+        const pick = pickFor(i);
         report.taps++;
         try {
           await ledger.claim({ bundleId: pick.bundleId, shelterId: pick.shelterId, volunteerId, requestId: `rush-${opts.runId}-${wave}-${volunteerId}` });
@@ -96,5 +104,22 @@ export async function rushTest(
   report.released = released.filter(Boolean).length;
   report.balancedAfter = checkBalance(await ledger.snapshot()).ok;
   report.ms = Date.now() - t0;
+
+  // The same first wave without the transaction, for the side-by-side.
+  if (firstWave.length) {
+    try {
+      const told = [...(await ledger.naiveRace(opts.runId, firstWave)).values()];
+      report.naive = {
+        taps: firstWave.length,
+        bundles: told.length,
+        told: told.reduce((s, n) => s + n, 0),
+        doubleBooked: told.filter((n) => n > 1).length,
+        extraPromises: told.reduce((s, n) => s + Math.max(0, n - 1), 0),
+        worst: Math.max(0, ...told),
+      };
+    } catch {
+      report.naive = undefined;
+    }
+  }
   return report;
 }
