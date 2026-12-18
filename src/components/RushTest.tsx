@@ -12,8 +12,8 @@ export function RushTest() {
     <div className="card col rush">
       <div className="section-title">Rush test</div>
       <p className="faint">
-        50 test volunteers press Claim on the same few runs at the same moment, against the real ledger. Losers look again, like the app tells
-        them to. Every test hold is given back at the end. Runs on demo data only.
+        50 test volunteers press Claim on the same few runs at the same moment, against the real ledger. One in five is on a bad signal and
+        sends its claim twice. Losers look again, like the app tells them to. Every test hold is given back at the end. Runs on demo data only.
       </p>
       <button className="btn" disabled={busy === 'rush'} onClick={() => void go()}>
         {busy === 'rush' ? '50 volunteers tapping…' : 'Start the rush'}
@@ -26,6 +26,9 @@ export function RushTest() {
             <li><b className="num">{report.won}</b> got a run</li>
             <li><b className="num">{report.lostRace}</b> were told someone got there first</li>
             {report.needFilled > 0 && <li><b className="num">{report.needFilled}</b> found the shelter already covered</li>}
+            {report.resent > 0 && (
+              <li><b className="num">{report.resent}</b> phones on a bad signal lost the answer and sent the same claim again</li>
+            )}
             <li>{ok(report.doubleBooked === 0)} <b className="num">{report.doubleBooked}</b> bundles promised to two people</li>
             <li>{ok(report.overPromised === 0)} <b className="num">{report.overPromised}</b> {report.overPromised === 1 ? 'shelter' : 'shelters'} promised more than they asked for</li>
             {report.overBefore > 0 && (
