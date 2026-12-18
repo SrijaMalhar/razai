@@ -1,0 +1,62 @@
+/* Donor page: the donation as a small quilt, one patch per bundle. A patch fills in only when a shelter confirms it. */
+.tr-main { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 64px; padding-top: 20px; align-items: start; }
+.track h1 { font-size: clamp(36px, 4vw, 56px); }
+.tr-form { margin-top: 30px; }
+.tr-form label { display: block; font-size: 14px; color: var(--dim); margin-bottom: 8px; }
+.tr-row { display: flex; gap: 10px; }
+.tr-row input {
+  flex: 1; min-width: 0; background: var(--raat-2); color: var(--kapas); border: 1.5px solid var(--seam); border-radius: 14px;
+  padding: 14px 16px; font: 600 22px var(--font); letter-spacing: 0.06em; text-transform: uppercase;
+}
+.tr-row input::placeholder { color: #55648f; }
+.tr-row input:focus-visible { outline: 2px solid var(--haldi); outline-offset: 2px; }
+.tr-row .lp-btn:disabled { opacity: 0.55; cursor: default; }
+.tr-error { margin-top: 14px; color: var(--madder-text); }
+.track .lp-note a { color: var(--haldi); }
+
+.tr-result { padding: 28px 32px 30px; border-radius: 24px; border: 1.5px dashed var(--seam); background: rgba(28, 39, 70, 0.55); min-height: 360px; }
+.tr-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--dim); font-size: 14px; }
+.tr-head { font-size: clamp(26px, 2.6vw, 36px); font-weight: 750; line-height: 1.15; letter-spacing: -0.02em; margin: 10px 0 24px; max-width: 18em; }
+
+.tr-quilt { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.patch { position: relative; border-radius: 6px; }
+.tr-quilt .patch { aspect-ratio: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 11px; }
+.tr-quilt .patch b { font-size: 26px; font-weight: 800; line-height: 1; }
+.tr-quilt .patch span { font-size: 12.5px; margin-top: 3px; }
+.patch::after { content: ''; position: absolute; inset: 5px; border-radius: 3px; border: 1.5px dashed transparent; pointer-events: none; }
+
+.patch.delivered { background: var(--haldi); color: #2a1d05; }
+.patch.delivered::after { border-color: rgba(42, 29, 5, 0.35); }
+.patch.handed_over { background: linear-gradient(135deg, var(--haldi) 0 50%, var(--neel-2) 50%); color: var(--kapas); }
+.patch.handed_over b { color: #2a1d05; }
+.patch.on_the_way, .patch.claimed { background: var(--neel-2); color: var(--kapas); }
+.patch.on_the_way::after { border-color: var(--haldi); animation: tr-stitch 1.6s linear infinite; }
+.patch.claimed::after { border-color: rgba(230, 169, 58, 0.55); }
+.patch.at_desk { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1.5px var(--seam); }
+@keyframes tr-stitch { 50% { border-color: rgba(230, 169, 58, 0.3); } }
+@media (prefers-reduced-motion: reduce) { .patch.on_the_way::after { animation: none; } }
+
+.tr-key { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--dim); }
+.tr-key li { display: flex; align-items: center; gap: 7px; }
+.tr-key .patch { width: 16px; height: 16px; display: inline-block; }
+.tr-key .patch::after { inset: 2px; border-width: 1px; }
+
+.tr-where { margin-top: 26px; display: grid; gap: 10px; }
+.tr-place { display: flex; flex-direction: column; padding: 12px 16px; border-left: 3px solid var(--haldi); background: rgba(230, 169, 58, 0.07); border-radius: 0 10px 10px 0; }
+.tr-place b { font-size: 17px; }
+.tr-place span { color: var(--dim); font-size: 14.5px; margin-top: 2px; }
+.tr-moving { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 8px; color: var(--dim); font-size: 14.5px; }
+.tr-what { color: var(--kapas); font-weight: 600; margin-right: 4px; }
+
+.tr-empty { display: grid; grid-template-columns: repeat(3, 92px); gap: 6px; opacity: 0.6; }
+.tr-empty .patch { aspect-ratio: 1; }
+
+@media (max-width: 1000px) {
+  .tr-main { grid-template-columns: 1fr; gap: 32px; }
+  .tr-result { padding: 22px 18px; }
+}
+@media (max-width: 520px) {
+  .tr-row { flex-direction: column; }
+  .tr-quilt { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  .tr-quilt .patch b { font-size: 22px; }
+}
