@@ -98,6 +98,8 @@ export interface Bundle {
   codeSalt?: string;
   codeAttempts?: number;
   donorEmail?: string;
+  /** Latest seal of the bundle's chain of custody (see custody.ts). */
+  seal?: string;
   createdAt: string;
   version: number;
   seeded: boolean;
@@ -128,6 +130,9 @@ export interface LedgerEvent {
   item?: Item;
   qty?: number;
   detail?: string;
+  /** Custody steps only: the seal before this step, and this step's own. */
+  prev?: string;
+  seal?: string;
 }
 
 export interface Incoming {
@@ -212,5 +217,21 @@ export interface DonationView {
     shelter?: string;
     pickedUpAt?: string;
     deliveredAt?: string;
+    /** Whether the bundle's chain of custody checks out, step by step. */
+    custody: { steps: number; intact: boolean; seal?: string; unsealed?: boolean };
   }[];
+}
+
+/** Result of checking one bundle's chain of custody (see custody.ts). */
+export interface CustodyCheck {
+  bundleId: string;
+  /** Sealed steps found on the chain, oldest first. */
+  steps: number;
+  intact: boolean;
+  /** The bundle was logged before seals existed; nothing to check. */
+  unsealed?: boolean;
+  /** What failed, in words, when intact is false. */
+  problem?: string;
+  /** First 12 characters of the latest seal, for showing. */
+  seal?: string;
 }
