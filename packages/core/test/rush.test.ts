@@ -16,6 +16,8 @@ describe('rush test', () => {
     expect(r.balancedDuring).toBe(true);
     expect(r.balancedAfter).toBe(true);
     expect(r.released).toBe(r.won);
+    // 10 phones lost the answer and sent the same claim again; still one holder per bundle.
+    expect(r.resent).toBe(10);
     const after = await ledger.snapshot();
     expect(after.bundles.every((b) => b.state === 'AVAILABLE')).toBe(true);
   });
