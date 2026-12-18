@@ -526,3 +526,21 @@ ol.steps time { color: var(--faint); min-width: 64px; font-variant-numeric: tabu
 .donor-slip .slip-code { font-size: 22px; font-weight: 800; letter-spacing: 0.05em; margin: 2px 0 4px; }
 .donor-slip p { font-size: 13.5px; line-height: 1.4; margin: 0 0 6px; }
 .donor-slip a { color: #7a4d00; font-weight: 600; font-size: 13.5px; }
+
+/* seal check, beside "every item accounted for" */
+.seal-check { position: relative; }
+.strip .verdict.seal { margin-left: 0; background: none; color: var(--dim); border: 1.5px dashed var(--seam); cursor: pointer; font: 600 14px var(--font); }
+.strip .verdict.seal:hover { color: var(--kapas); border-color: var(--dim); }
+.strip .verdict.seal.ok { color: var(--haldi); border: 1.5px solid rgba(230, 169, 58, 0.55); }
+.strip .verdict.seal.bad { color: var(--madder-text); border: 1.5px solid var(--madder); background: var(--madder-soft); }
+.seal-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 340px; background: var(--raat-2); border: 1.5px solid var(--seam); border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.45; color: var(--dim); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4); }
+.seal-pop.bad { border-color: var(--madder); color: var(--kapas); }
+.seal-pop ul { margin: 0 0 6px; padding-left: 18px; }
+.seal-pop .linkish, .timeline .linkish { background: none; border: 0; padding: 0; color: var(--haldi); font: inherit; cursor: pointer; text-decoration: underline; }
+.seal-pop > .linkish { display: block; margin-top: 8px; }
+.timeline .custody { margin: 8px 0 12px; padding: 8px 12px; border-radius: 10px; font-size: 13.5px; }
+.timeline .custody.ok { color: var(--haldi); border: 1.5px solid rgba(230, 169, 58, 0.45); }
+.timeline .custody.bad { color: var(--madder-text); border: 1.5px solid var(--madder); background: var(--madder-soft); }
+.timeline .seal-line { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.coord-head { position: relative; z-index: 700; }
+.timeline li.broken > div > div:first-child { color: var(--madder-text); text-decoration: underline wavy var(--madder); text-underline-offset: 4px; }
