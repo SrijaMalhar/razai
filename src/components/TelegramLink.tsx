@@ -9,8 +9,11 @@ interface LinkCode {
   botUsername?: string;
 }
 
-/** Caretakers can update needs by Hindi voice note on Telegram. This links their chat to their account. */
-export function TelegramLink() {
+/**
+ * Links a Telegram chat to this account. Caretakers then update needs by Hindi voice note;
+ * volunteers get re-route suggestions and a reminder before a hold ends.
+ */
+export function TelegramLink({ purpose = 'caretaker' }: { purpose?: 'caretaker' | 'volunteer' }) {
   const { transport } = useSession();
   const { run, busy, error } = useAction();
   const [link, setLink] = useState<LinkCode>();
@@ -19,21 +22,28 @@ export function TelegramLink() {
   if (transport.mode !== 'aws') {
     return (
       <div className="card tg">
-        <b>{t('Update by voice note', 'वॉइस नोट से अपडेट करें')}</b>
+        <b>{purpose === 'volunteer' ? t('Alerts on Telegram', 'Telegram पर सूचना') : t('Update by voice note', 'वॉइस नोट से अपडेट करें')}</b>
         <div className="faint">
-          {t('Telegram voice notes work on the AWS build. In local mode, use the steppers above.', 'Telegram वॉइस नोट AWS वाले वर्ज़न पर चलते हैं। लोकल मोड में ऊपर के − / + बटन इस्तेमाल करें।')}
+          {purpose === 'volunteer'
+            ? t('Telegram alerts work on the AWS build. In local mode, suggestions show up on this screen.', 'Telegram सूचनाएँ AWS वाले वर्ज़न पर चलती हैं। लोकल मोड में सुझाव इसी स्क्रीन पर दिखते हैं।')
+            : t('Telegram voice notes work on the AWS build. In local mode, use the steppers above.', 'Telegram वॉइस नोट AWS वाले वर्ज़न पर चलते हैं। लोकल मोड में ऊपर के − / + बटन इस्तेमाल करें।')}
         </div>
       </div>
     );
   }
   return (
     <div className="card tg">
-      <b>{t('Update by voice note', 'वॉइस नोट से अपडेट करें')}</b>
+      <b>{purpose === 'volunteer' ? t('Alerts on Telegram', 'Telegram पर सूचना') : t('Update by voice note', 'वॉइस नोट से अपडेट करें')}</b>
       <div className="faint">
-        {t(
-          'Send a Hindi or English voice note on Telegram, like “बीस और कंबल चाहिए”. You confirm the change before it counts.',
-          'Telegram पर हिंदी या अंग्रेज़ी में वॉइस नोट भेजें, जैसे “बीस और कंबल चाहिए”। बदलाव तभी गिना जाएगा जब आप उसे पक्का करेंगे।',
-        )}
+        {purpose === 'volunteer'
+          ? t(
+              "Get a message if a shelter on your route no longer needs what you carry, and 5 minutes before a hold ends. You still decide in the app.",
+              'अगर रास्ते वाले शेल्टर को अब आपका सामान नहीं चाहिए, या होल्ड खत्म होने में 5 मिनट बचे हों, तो मैसेज आएगा। फ़ैसला ऐप में ही होगा।',
+            )
+          : t(
+              'Send a Hindi or English voice note on Telegram, like “बीस और कंबल चाहिए”. You confirm the change before it counts.',
+              'Telegram पर हिंदी या अंग्रेज़ी में वॉइस नोट भेजें, जैसे “बीस और कंबल चाहिए”। बदलाव तभी गिना जाएगा जब आप उसे पक्का करेंगे।',
+            )}
       </div>
       {!link ? (
         <button className="btn ghost" disabled={busy === 'tg'} onClick={async () => setLink(await run<LinkCode>('tg', 'telegramLinkCode', {}))}>

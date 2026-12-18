@@ -6,6 +6,7 @@ import { newRequestId } from '../api/session';
 import { useOutbox } from '../api/useOutbox';
 import { QUEUEABLE } from '../api/offline';
 import { SyncStatus } from '../components/SyncStatus';
+import { TelegramLink } from '../components/TelegramLink';
 import { Countdown } from '../components/Countdown';
 import { Scanner, canScan } from '../components/Scanner';
 import { useLang } from '../lib/i18n';
@@ -293,6 +294,7 @@ export function Volunteer() {
           <button className="btn ghost small going-home" disabled={busy === 'avail' || offline} onClick={() => void act('avail', 'setAvailable', { available: false })}>
             {t("Done for tonight? Stop getting runs", 'आज के लिए बस? रन लेना बंद करें')}
           </button>
+          <TelegramLink purpose="volunteer" />
         </>
       )}
     </div>
