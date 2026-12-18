@@ -24,6 +24,20 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 
 Recorded in local mode on the seeded demo drive.
 
+## Screens
+
+| Volunteer | Lost the race | On a run | Caretaker (हिंदी) |
+|---|---|---|---|
+| <img src="docs/media/shots/volunteer-runs.png" width="200" alt="Volunteer's best runs, each with a priority score and reasons"> | <img src="docs/media/shots/volunteer-lost-race.png" width="200" alt="Ravi reserved this a moment ago. Pick your next best run below."> | <img src="docs/media/shots/volunteer-active.png" width="200" alt="Your run: 20 minute hold, pickup desk, directions, scan the QR label"> | <img src="docs/media/shots/caretaker-hindi.png" width="200" alt="Caretaker screen in Hindi with the 4-digit delivery code"> |
+
+| Who needs help most | Needs attention | Rush test | Group chat vs Razai |
+|---|---|---|---|
+| <img src="docs/media/shots/coordinator-priority.png" width="200" alt="Shelters ranked by priority with their reasons"> | <img src="docs/media/shots/coordinator-attention.png" width="200" alt="Coordinator watchlist: nobody taking blankets to Yamuna Pushta, a frosted need at Roshanara"> | <img src="docs/media/shots/coordinator-rush.png" width="200" alt="142 taps in 1.9 s, 0 bundles promised to two people"> | <img src="docs/media/shots/coordinator-compare.png" width="200" alt="Group chat covers 59% of tonight's need, Razai 91%, on the same demo drive"> |
+
+<img src="docs/media/shots/coordinator-strip.png" alt="The stock strip: 245 donated = 235 available + 10 reserved + 0 on the way + 0 handed over + 0 verified. Every item accounted for.">
+
+Screenshots are from local mode on the seeded demo drive. The group chat figure is a model of chat behaviour, not a field measurement.
+
 ## How a bundle moves
 
 ```
