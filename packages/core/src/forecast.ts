@@ -69,14 +69,16 @@ export function tonightsLow(body: OpenMeteoHourly, now: Date): Forecast | undefi
   end.setUTCHours(10, 0, 0, 0);
   const endLocal = end.toISOString().slice(0, 13);
   let best: { t: number; hour: number } | undefined;
+  const curve: { at: string; tempC: number }[] = [];
   for (let i = 0; i < times.length; i++) {
     const t = times[i]!.slice(0, 13);
     const temp = temps[i];
     if (temp === undefined || temp === null || t < nowLocal || t > endLocal) continue;
+    curve.push({ at: t, tempC: Math.round(temp * 10) / 10 });
     if (!best || temp < best.t) best = { t: temp, hour: Number(t.slice(11, 13)) };
   }
   if (!best) return undefined;
-  return { minTempC: Math.round(best.t * 10) / 10, coldestHour: best.hour, source: 'open-meteo', fetchedAt: now.toISOString() };
+  return { minTempC: Math.round(best.t * 10) / 10, coldestHour: best.hour, hours: curve, source: 'open-meteo', fetchedAt: now.toISOString() };
 }
 
 /**
@@ -99,6 +101,26 @@ export async function currentTempC(
   }
 }
 
+/**
+ * A made-up but plausible winter night for the seeded forecast: 5 degrees above the low in the evening,
+ * bottoming out at 5 AM, warming after sunrise. Only used where the UI already says "seeded forecast".
+ */
+export function seededCurve(minTempC: number, now: Date): { at: string; tempC: number }[] {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  ist.setUTCMinutes(0, 0, 0);
+  const out: { at: string; tempC: number }[] = [];
+  for (let i = 0; i < 24; i++) {
+    const t = new Date(ist.getTime() + i * 3_600_000);
+    const h = t.getUTCHours();
+    // Hours past 6 PM, wrapped so 5 AM is 11 hours in.
+    const since6pm = (h - 18 + 24) % 24;
+    const fall = since6pm <= 11 ? Math.sin((since6pm / 11) * (Math.PI / 2)) : 1 - (since6pm - 11) / 5;
+    out.push({ at: t.toISOString().slice(0, 13), tempC: Math.round((minTempC + 5 * (1 - Math.max(0, fall))) * 10) / 10 });
+    if (h === 10) break;
+  }
+  return out;
+}
+
 /** Explicitly labelled stand-in for offline demos. The UI shows "Seeded forecast" wherever this is used. */
 export class SeededForecasts implements ForecastProvider {
   constructor(private readonly table: Record<string, number>, private readonly now: () => Date = () => new Date()) {}
@@ -106,7 +128,7 @@ export class SeededForecasts implements ForecastProvider {
     const out: Record<string, Forecast | undefined> = {};
     for (const s of shelters) {
       const t = this.table[s.id];
-      out[s.id] = t === undefined ? undefined : { minTempC: t, coldestHour: 5, source: 'seeded', fetchedAt: this.now().toISOString() };
+      out[s.id] = t === undefined ? undefined : { minTempC: t, coldestHour: 5, hours: seededCurve(t, this.now()), source: 'seeded', fetchedAt: this.now().toISOString() };
     }
     return out;
   }

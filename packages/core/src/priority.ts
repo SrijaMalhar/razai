@@ -29,6 +29,8 @@ export interface Forecast {
   minTempC: number;
   /** Local hour (0-23) when the minimum is expected. */
   coldestHour?: number;
+  /** Hour by hour from now until 10 AM, local time ("YYYY-MM-DDTHH"), for the night's cold curve. */
+  hours?: { at: string; tempC: number }[];
   source: 'open-meteo' | 'seeded';
   fetchedAt: string;
 }
