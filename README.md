@@ -8,6 +8,7 @@ Winter relief that reaches the right shelter.</p>
 <p align="center"><a href="https://main.d243ocix5njrac.amplifyapp.com">Live on AWS</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/demo">Watch a drive night</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/track/D-DEMO-2026">Follow a donation</a> ·
+<a href="https://main.d243ocix5njrac.amplifyapp.com/#/report">Tonight's report</a> ·
 <a href="#how-a-bundle-moves">How it works</a> ·
 <a href="#built-on-aws">Architecture</a> ·
 <a href="#run-it-locally">Run it locally</a></p>
@@ -44,6 +45,28 @@ The donor page (`#/track/<code>`, no sign-in) draws the donation as a small quil
 only when a shelter confirms it. It names the shelter, never the volunteer who carried it or the caretaker who received it.
 Codes are 8 characters from 31, so nobody finds someone else's donation by guessing. In the cloud the lookup is its own
 read-only Lambda behind a function URL, so the public page never touches the signed-in API.
+
+## A history nobody can quietly rewrite
+
+Every step that moves a bundle (logged, claimed, released, picked up, handed over, confirmed, re-routed) is sealed: its
+seal is a SHA-256 of the step and the seal before it, and the bundle keeps the latest one. The step and the new seal are
+written in the same DynamoDB transaction, which only goes through if the bundle's seal is still the one that was read,
+so two steps can never claim the same place in the chain ([`custody.ts`](packages/core/src/custody.ts)).
+
+If someone later edits a step straight in the database, say to make it look like the blankets went somewhere else, every
+seal after it stops matching. The coordinator's **Check every seal** button re-checks the whole drive and opens the
+bundle whose history was changed, with the bad step marked. The check also compares each bundle with where its steps say
+it should be, so marking a bundle delivered by hand shows up too. Donors see a small knot on each patch whose history
+checks out, and the property test re-checks every chain after six random nights of races and retries.
+
+## The morning after
+
+<img src="docs/media/shots/night-report.png" alt="Night report: 185 items reached 4 shelters tonight, each confirmed by the shelter that got it. One line per shelter with the forecast cold as a band, the coldest hour marked, and a knot for each delivery. All 98 custody steps sealed, none changed">
+
+`#/report` is the page a drive shares the next morning, no sign-in: what reached each shelter and whether it got there
+before that shelter's coldest hour. Each shelter's night is one line: the forecast cold as a band, the coldest hour marked,
+and a knot for every confirmed delivery. It names shelters and nothing else, and it re-checks every seal before it says
+none was changed.
 
 ## Screens
 
@@ -193,7 +216,7 @@ flowchart LR
 | Road distances and scooter ride times | Amazon Location Service (Routes): one route matrix from every collection point to every shelter, kept 6 hours. If it can't be reached, distances fall back to an estimate and the dashboard says so |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
-| Donor page lookup, no sign-in | Lambda function URL on `razai-track`: GET only, read-only access to the table |
+| Donor page and night report, no sign-in | Lambda function URL on `razai-track`: GET only, read-only access to the table; the report is kept a minute |
 | Monitoring | Amazon CloudWatch: one dashboard (claims won and lost, claim time p50 and p99, deliveries confirmed, Lambda errors, DynamoDB transaction conflicts, stream lag), fed by Embedded Metric Format log lines from the API. `npm run check:cloud` prints its link |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |
 
@@ -298,8 +321,8 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-65 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
-12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
+70 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, the chain of custody catching a step edited straight in the database, the night report naming nobody, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
 Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
 screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow and the volunteer alerts end to end against local stand-ins.
 
