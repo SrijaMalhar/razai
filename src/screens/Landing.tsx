@@ -17,6 +17,7 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
           <a href="#/demo">Watch a night</a>
           <a href="#how">How it holds up</a>
           <a href="#/track">Track a donation</a>
+          <a href="#/report">Tonight's report</a>
           <button className="lp-link" onClick={onOpenApp}>Open Razai</button>
         </nav>
       </header>
