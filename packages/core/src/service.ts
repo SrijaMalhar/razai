@@ -137,12 +137,14 @@ export class RazaiService {
           const active = snap.bundles.find(
             (b) => b.holderId === caller.userId && (b.state === 'RESERVED' || b.state === 'IN_TRANSIT'),
           );
+          const available = snap.volunteers.find((v) => v.id === caller.userId)?.available !== false;
           return {
             active,
+            available,
             activeShelter: active ? snap.shelters.find((s) => s.id === active.shelterId) : undefined,
             activePoint: active ? snap.points.find((p) => p.id === active.pointId) : undefined,
             redirects: snap.suggestions.filter((s) => s.volunteerId === caller.userId && s.status === 'OPEN'),
-            options: active
+            options: active || !available
               ? []
               : suggestRuns({
                   from: optPoint(input),
@@ -253,6 +255,9 @@ export class RazaiService {
         run: async (input, caller) => {
           requireRole(caller, 'volunteer');
           await L.ensureVolunteer(caller.userId, caller.name);
+          if ((await L.volunteer(caller.userId))?.available === false) {
+            throw new RazaiError('BAD_STATE', 'You are set to not riding. Switch on "I can ride now" to take a run.');
+          }
           try {
             return await L.claim({
               bundleId: str(input, 'bundleId'),
@@ -269,6 +274,15 @@ export class RazaiService {
             }
             throw e;
           }
+        },
+      },
+      setAvailable: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'volunteer');
+          if (typeof input.available !== 'boolean') throw new RazaiError('INVALID_INPUT', 'available must be true or false');
+          await L.ensureVolunteer(caller.userId, caller.name);
+          return L.setAvailable(caller.userId, input.available);
         },
       },
       release: {
