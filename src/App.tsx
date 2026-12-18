@@ -22,10 +22,10 @@ export function Shell(props: { me?: Me; transport: Transport; signOut: () => voi
     <SessionContext.Provider value={{ me, transport, signOut }}>
       <LangContext.Provider value={{ lang: hi ? 'hi' : 'en', setLang }}>
         <header className="topbar">
-          <div className="brand">
+          <a className="brand" href="#/" style={{ color: 'inherit', textDecoration: 'none' }}>
             <img src="/razai.svg" alt="" />
             Razai <small>{hi ? 'सर्दी की राहत, पहुँचाई और पक्की' : 'winter relief, delivered and verified'}</small>
-          </div>
+          </a>
           <span className={`mode ${transport.mode}`}>{transport.mode === 'aws' ? 'Live on AWS' : 'Local mode'}</span>
           {me && (
             <div className="who">
