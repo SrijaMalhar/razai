@@ -68,7 +68,7 @@ Razai stores nothing about the people staying in shelters. It tracks shelters, n
 | Donor receipts | Amazon SNS email |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
-| Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-south-1 (Mumbai) |
+| Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |
 
 All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
 and runs unchanged in Lambda, in tests, and in local mode.
@@ -102,7 +102,8 @@ about 30 seconds; 100 donor emails.
 | SNS, EventBridge Scheduler, Cognito, S3, logs | about $0.10 | Inside their free tiers: 1,000 emails, 14 million schedules and 10,000 monthly users |
 | **Total** | **about $7.60 (about ₹700)** | |
 
-Prices are for ap-south-1 from the AWS Price List API on 17 December 2026, converted at about ₹92 to the dollar.
+Prices are for ap-south-1 (Mumbai) from the AWS Price List API on 17 December 2026, converted at about ₹92 to the dollar.
+The live demo runs in ap-southeast-2 (Sydney), where several of these prices are slightly higher.
 They are estimates, not a bill: a busier drive mostly adds AppSync and DynamoDB reads.
 
 ## Run it locally
