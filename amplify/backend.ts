@@ -94,6 +94,15 @@ streamFn.addEventSource(
 const receipts = new Topic(stack, 'DonorReceipts', { displayName: 'Razai' });
 receipts.grantPublish(streamFn);
 rpcFn.addToRolePolicy(new PolicyStatement({ actions: ['sns:Subscribe'], resources: [receipts.topicArn] }));
+
+// Road distances and scooter ride times between collection points and shelters (Amazon Location Service, Routes).
+// The default provider needs no resource of its own; one matrix call per drive, kept for 6 hours.
+rpcFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['geo-routes:CalculateRouteMatrix'],
+    resources: [`arn:${stack.partition}:geo-routes:${stack.region}::provider/default`],
+  }),
+);
 backend.rpc.addEnvironment('RECEIPTS_TOPIC_ARN', receipts.topicArn);
 backend.stream.addEnvironment('RECEIPTS_TOPIC_ARN', receipts.topicArn);
 

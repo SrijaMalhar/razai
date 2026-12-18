@@ -4,6 +4,7 @@
  */
 import { RazaiError, RazaiService, toClientError, type Caller, type Profile } from '@razai/core';
 import { forecasts, ledger, publish } from '../shared/runtime';
+import { roads } from '../shared/roads';
 import { subscribeDonor } from '../shared/receipts';
 import { botConfigured, botSecret } from '../shared/telegram';
 
@@ -14,7 +15,7 @@ interface AppSyncEvent {
 }
 
 const L = ledger({ withTimers: true });
-const service = new RazaiService({ ledger: L, forecasts, publish });
+const service = new RazaiService({ ledger: L, forecasts, publish, roads });
 
 /** Role comes from the ledger's profile record, which only the seed script or a coordinator can set. */
 async function callerFor(identity: AppSyncEvent['identity']): Promise<Caller> {
