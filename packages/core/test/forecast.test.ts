@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentTempC, OpenMeteoForecasts, tonightsLow } from '../src/forecast.js';
+import { currentTempC, OpenMeteoForecasts, seededCurve, tonightsLow } from '../src/forecast.js';
 
 const hours = (start: string, temps: number[]) => ({
   hourly: {
@@ -17,6 +17,18 @@ describe('tonight\'s low', () => {
     const temps = Array.from({ length: 48 }, (_, i) => 15 - (i >= 21 && i <= 30 ? i - 20 : 0));
     const f = tonightsLow(hours('2026-12-18T00:00', temps), new Date('2026-12-18T21:00:00+05:30'));
     expect(f).toMatchObject({ minTempC: 5, coldestHour: 6, source: 'open-meteo' });
+    // The curve runs from 9 PM to 10 AM, hour by hour, and its lowest point is the low.
+    expect(f?.hours?.[0]).toEqual({ at: '2026-12-18T21', tempC: 14 });
+    expect(f?.hours?.at(-1)?.at).toBe('2026-12-19T10');
+    expect(Math.min(...(f?.hours ?? []).map((h) => h.tempC))).toBe(5);
+  });
+
+  it('gives the seeded forecast a night-shaped curve that bottoms out at the seeded low', () => {
+    const c = seededCurve(4, new Date('2026-12-18T21:10:00+05:30'));
+    expect(c[0]?.at).toBe('2026-12-18T21');
+    expect(c.at(-1)?.at).toBe('2026-12-19T10');
+    expect(Math.min(...c.map((h) => h.tempC))).toBe(4);
+    expect(c.find((h) => h.tempC === 4)?.at).toBe('2026-12-19T05');
   });
 
   it('returns nothing rather than guessing when the API fails', async () => {
