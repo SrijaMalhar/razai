@@ -12,12 +12,15 @@ import {
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { RazaiError, type RazaiErrorCode } from './errors.js';
 import { GSI1, K, strip } from './keys.js';
-import { hashCode, newDeliveryCode, shortId } from './codes.js';
+import { hashCode, newDeliveryCode, newDonationCode, normalizeDonationCode, shortId } from './codes.js';
 import { roadKm, roadKmEstimate, roadMinutes } from './geo.js';
 import { scoreNeed, type Forecast } from './priority.js';
 import type {
   Bundle,
   CollectionPoint,
+  Donation,
+  DonationStage,
+  DonationView,
   DriveTotals,
   EventType,
   Incoming,
@@ -32,6 +35,9 @@ import type {
 } from './types.js';
 import { ITEMS } from './types.js';
 import type { NeedChange } from './voice.js';
+
+/** A donation is one stack from one donor; the desk logs at most 50 bundles at a time. */
+export const MAX_DONATION_BUNDLES = 50;
 
 type TxItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 
@@ -320,6 +326,8 @@ export class Ledger {
     qty: number;
     actor: string;
     donorEmail?: string;
+    /** The donation this bundle belongs to (see openDonation), so the donor can follow it with their code. */
+    donationCode?: string;
     seeded?: boolean;
     requestId?: string;
   }): Promise<Bundle> {
@@ -331,6 +339,7 @@ export class Ledger {
       throw new RazaiError('INVALID_INPUT', 'Donor email does not look right');
     }
     await this.mustGet<CollectionPoint>(K.point(args.pointId), 'Collection point');
+    if (args.donationCode) await this.mustGet<Donation>(K.donation(args.donationCode), 'Donation');
     const now = this.now();
     const bundle: Bundle = {
       id: args.id ?? shortId('B'),
@@ -381,11 +390,31 @@ export class Ledger {
             onConditionFail: 'NOT_FOUND',
           },
           this.eventPart({ type: 'BUNDLE_LOGGED', actor: args.actor, bundleId: bundle.id, item: bundle.item, qty: bundle.qty }),
+          ...(args.donationCode
+            ? [
+                {
+                  label: 'donation',
+                  item: {
+                    Update: {
+                      TableName: this.table,
+                      Key: K.donation(args.donationCode),
+                      UpdateExpression: 'SET bundleIds = list_append(bundleIds, :b)',
+                      ConditionExpression: 'attribute_exists(PK) AND size(bundleIds) < :max',
+                      ExpressionAttributeValues: { ':b': [bundle.id], ':max': MAX_DONATION_BUNDLES },
+                    },
+                  },
+                  onConditionFail: 'BAD_STATE' as const,
+                },
+              ]
+            : []),
         ],
         args.requestId ? { key: `logBundle:${args.requestId}`, result: bundle } : undefined,
       );
     } catch (e) {
       if (e instanceof IdempotentReplay) return e.result as Bundle;
+      if (e instanceof RazaiError && e.code === 'BAD_STATE') {
+        throw new RazaiError('BAD_STATE', `One donation holds up to ${MAX_DONATION_BUNDLES} bundles. Log the rest as a new donation.`);
+      }
       if (e instanceof RazaiError && e.code === 'NOT_FOUND') {
         await this.ensureTotals();
         return this.logBundle({ ...args, id: bundle.id });
@@ -394,6 +423,76 @@ export class Ledger {
       throw e;
     }
     return bundle;
+  }
+
+  // ---------------------------------------------------------------- donations a donor can follow
+
+  /**
+   * Start a donation at the desk: returns the code the donor keeps. Bundles join it through logBundle's
+   * donationCode, inside the same transaction that logs them, so the donor never sees a bundle the ledger doesn't have.
+   */
+  async openDonation(args: { pointId: string; code?: string; seeded?: boolean }): Promise<Donation> {
+    await this.mustGet<CollectionPoint>(K.point(args.pointId), 'Collection point');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const donation: Donation = {
+        code: args.code ?? newDonationCode(),
+        driveId: this.driveId,
+        pointId: args.pointId,
+        bundleIds: [],
+        createdAt: this.now(),
+        seeded: args.seeded ?? false,
+      };
+      try {
+        await this.doc.send(
+          new PutCommand({
+            TableName: this.table,
+            Item: { ...K.donation(donation.code), kind: 'donation', ...donation },
+            ConditionExpression: 'attribute_not_exists(PK)',
+          }),
+        );
+        return donation;
+      } catch (e) {
+        if (!isConditionalFail(e)) throw e;
+        if (args.code) return (await this.get<Donation>(K.donation(args.code)))!;
+      }
+    }
+    throw new RazaiError('BUSY_RETRY', 'Could not make a donation code. Try again.');
+  }
+
+  /**
+   * What a donor sees for their code. Public, so it says only where each bundle is: the desk, the shelter's name
+   * once a volunteer has claimed it, and the times. Never who is carrying it, who confirmed it, or any email.
+   */
+  async trackDonation(typed: string): Promise<DonationView> {
+    const code = normalizeDonationCode(typed);
+    const donation = code ? await this.get<Donation>(K.donation(code)) : undefined;
+    if (!donation) throw new RazaiError('NOT_FOUND', 'No donation has that code. Check it against the slip from the desk.');
+    const bundles = (await Promise.all(donation.bundleIds.map((id) => this.get<Bundle>(K.bundle(id))))).filter((b): b is Bundle => !!b);
+    const shelterIds = [...new Set(bundles.map((b) => b.shelterId).filter((id): id is string => !!id))];
+    const shelters = new Map((await Promise.all(shelterIds.map((id) => this.get<Shelter>(K.shelter(id))))).filter((s): s is Shelter => !!s).map((s) => [s.id, s.name]));
+    const point = await this.get<CollectionPoint>(K.point(donation.pointId));
+    const stage: Record<Bundle['state'], DonationStage> = {
+      AVAILABLE: 'AT_DESK',
+      RESERVED: 'CLAIMED',
+      IN_TRANSIT: 'ON_THE_WAY',
+      HANDED_OVER: 'HANDED_OVER',
+      VERIFIED: 'DELIVERED',
+    };
+    return {
+      code: donation.code,
+      loggedAt: donation.createdAt,
+      point: point?.name ?? 'Collection desk',
+      seeded: donation.seeded,
+      bundles: bundles.map((b) => ({
+        id: b.id,
+        item: b.item,
+        qty: b.qty,
+        stage: stage[b.state],
+        shelter: b.shelterId ? shelters.get(b.shelterId) : undefined,
+        pickedUpAt: b.state === 'AVAILABLE' || b.state === 'RESERVED' ? undefined : b.pickedUpAt,
+        deliveredAt: b.state === 'VERIFIED' ? b.verifiedAt : undefined,
+      })),
+    };
   }
 
   private async ensureTotals(): Promise<void> {
