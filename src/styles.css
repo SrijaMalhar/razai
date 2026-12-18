@@ -396,3 +396,7 @@ ol.steps { list-style: none; margin: 4px 0 0; padding: 0 0 0 14px; border-left: 
 ol.steps li { display: flex; gap: 10px; position: relative; }
 ol.steps li::before { content: ''; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #2f6fae; }
 ol.steps time { color: var(--ink-3); min-width: 64px; font-variant-numeric: tabular-nums; }
+
+/* ---------- rush test: the same taps without the transaction */
+.naive { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.naive .cmp-big { font-size: 26px; }

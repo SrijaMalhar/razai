@@ -36,6 +36,34 @@ export function RushTest() {
             <li>{ok(report.balancedDuring && report.balancedAfter)} Stock balanced during and after</li>
             <li>{ok(report.released === report.won)} All {report.released} test holds given back</li>
           </ul>
+          {report.naive && (
+            <div className="naive">
+              <div className="section-title">The first {report.naive.taps} taps, without the transaction</div>
+              <p className="faint">
+                Same taps, same moment, on throwaway copies of the {report.naive.bundles} bundles they went for. This time each tap reads the
+                bundle and, if it looks free, writes itself in, the way a simple app would. Real bundles are not touched.
+              </p>
+              <div className="cmp">
+                <div className="cmp-col chat">
+                  <div className="cmp-title">Read, then write</div>
+                  <div className="cmp-big num">{report.naive.told}</div>
+                  <div className="faint">people told "it's yours" for {report.naive.bundles} bundles</div>
+                  <ul>
+                    <li><b className="num">{report.naive.doubleBooked}</b> {report.naive.doubleBooked === 1 ? 'bundle' : 'bundles'} promised to more than one person</li>
+                    <li>One bundle promised to <b className="num">{report.naive.worst}</b> people</li>
+                  </ul>
+                </div>
+                <div className="cmp-col razai">
+                  <div className="cmp-title">Razai (one DynamoDB transaction)</div>
+                  <div className="cmp-big num">{report.doubleBooked}</div>
+                  <div className="faint">bundles promised to more than one person</div>
+                  <ul>
+                    <li>Everyone else was told at once that someone got there first, and shown their next run</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
