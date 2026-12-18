@@ -1,0 +1,33 @@
+/* Night report: each shelter's night on one line. The cold falls as a band, delivery knots sit on the thread. */
+.rp { padding-top: 10px; }
+.rp-head { max-width: 900px; }
+.report h1 { font-size: clamp(32px, 3.6vw, 52px); margin-top: 12px; }
+.rp-lines { margin-top: 40px; display: grid; gap: 4px; }
+.rp-axis, .rp-row { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: center; }
+.rp-ticks { position: relative; height: 18px; font-size: 12px; color: var(--faint); }
+.rp-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.rp-row { padding: 10px 0; border-top: 1.5px dashed var(--seam); }
+.rp-who { display: flex; gap: 12px; align-items: center; }
+.rp-who b { display: block; font-size: 16px; }
+.rp-who span { color: var(--dim); font-size: 13.5px; }
+.nl { position: relative; height: 64px; }
+.nl svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.nl-base { stroke: var(--seam); stroke-width: 2; stroke-dasharray: 6 5; }
+.nl-cold { fill: rgba(143, 179, 217, 0.13); }
+.nl-curve { fill: none; stroke: var(--nadi); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.nl-coldest { stroke: var(--pala); stroke-width: 1.5; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.nl-knot { position: absolute; bottom: 8px; transform: translate(-50%, 50%); border-radius: 50%; background: var(--haldi); box-shadow: 0 0 0 2px var(--raat); color: #2a1d05; font: 800 11.5px var(--font); font-style: normal; display: grid; place-items: center; }
+.nl-knot.late { background: var(--raat); color: var(--haldi); box-shadow: inset 0 0 0 2px var(--haldi), 0 0 0 2px var(--raat); }
+.nl-cold-label { position: absolute; top: -4px; transform: translateX(-50%); font-size: 11.5px; color: var(--pala); background: var(--raat); padding: 0 4px; }
+.rp-key { margin-top: 16px; }
+.rp-key i { display: inline-block; width: 14px; height: 14px; }
+.rp-key .k-knot { border-radius: 50%; background: var(--haldi); }
+.rp-key .k-cold { height: 10px; background: rgba(143, 179, 217, 0.25); border-top: 1.5px solid var(--nadi); }
+.rp-key .k-mark { width: 2px; height: 14px; border-left: 1.5px dashed var(--pala); }
+.rp-foot { margin-top: 30px; max-width: 900px; }
+.report .tr-error { margin-top: 20px; }
+
+@media (max-width: 900px) {
+  .rp-axis { display: none; }
+  .rp-row { grid-template-columns: 1fr; gap: 6px; }
+}
