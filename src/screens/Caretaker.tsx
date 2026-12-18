@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Incoming, Item, Need, Shelter } from '@razai/core/types';
 import { useAction, useLive } from '../api/useLive';
 import { TelegramLink } from '../components/TelegramLink';
+import { QuiltGauge } from '../components/ShelterRail';
 import { newRequestId } from '../api/session';
 import { ITEMS, ago, clock } from '../lib/format';
 import { agoHi, useLang } from '../lib/i18n';
@@ -89,11 +90,27 @@ export function Caretaker() {
 
   return (
     <div className="phone stack-lg">
-      <div>
+      <div className="care-head">
+        <QuiltGauge
+          size={68}
+          requested={data.needs.reduce((n, x) => n + x.requested, 0)}
+          received={data.needs.reduce((n, x) => n + x.received, 0)}
+          pledged={data.needs.reduce((n, x) => n + x.pledged, 0)}
+          label={`${data.needs.reduce((n, x) => n + x.received, 0)}`}
+          tone={data.needs.some((x) => x.remaining > 0) ? 'medium' : 'met'}
+        />
+        <div>
         <h1>{s.name}</h1>
+        <div className="muted" style={{ fontSize: 14 }}>
+          {t(
+            `${data.needs.reduce((n, x) => n + x.received, 0)} of ${data.needs.reduce((n, x) => n + x.requested, 0)} items you asked for have arrived, ${data.needs.reduce((n, x) => n + x.pledged, 0)} on the way.`,
+            `आपने ${data.needs.reduce((n, x) => n + x.requested, 0)} चीज़ें माँगीं, ${data.needs.reduce((n, x) => n + x.received, 0)} आ गईं, ${data.needs.reduce((n, x) => n + x.pledged, 0)} रास्ते में।`,
+          )}
+        </div>
         <div className="faint">
           {t(`${s.occupancy} staying tonight · ${s.capacity} places`, `आज रात ${s.occupancy} लोग · ${s.capacity} जगहें`)}{' '}
           {s.seeded && <span className="pill demo">{t('Demo data', 'डेमो डेटा')}</span>}
+        </div>
         </div>
       </div>
       {error?.code === 'OFFLINE' ? (
