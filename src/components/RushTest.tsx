@@ -27,7 +27,12 @@ export function RushTest() {
             <li><b className="num">{report.lostRace}</b> were told someone got there first</li>
             {report.needFilled > 0 && <li><b className="num">{report.needFilled}</b> found the shelter already covered</li>}
             <li>{ok(report.doubleBooked === 0)} <b className="num">{report.doubleBooked}</b> bundles promised to two people</li>
-            <li>{ok(report.overPromised === 0)} <b className="num">{report.overPromised}</b> shelters promised more than they asked for</li>
+            <li>{ok(report.overPromised === 0)} <b className="num">{report.overPromised}</b> {report.overPromised === 1 ? 'shelter' : 'shelters'} promised more than they asked for</li>
+            {report.overBefore > 0 && (
+              <li className="faint">
+                {report.overBefore === 1 ? '1 shelter was' : `${report.overBefore} shelters were`} already over-pledged before the rush because a need was lowered mid-route. That isn't counted against the rush.
+              </li>
+            )}
             <li>{ok(report.balancedDuring && report.balancedAfter)} Stock balanced during and after</li>
             <li>{ok(report.released === report.won)} All {report.released} test holds given back</li>
           </ul>
