@@ -129,6 +129,8 @@ export interface NightMapProps {
   /** Shelter to ring, e.g. the one being talked about in a replay. */
   focus?: string;
   onSelectShelter?: (id: string) => void;
+  /** How far along their thread a rider is drawn, 0 to 1. Defaults to the time since pickup over the ride estimate. */
+  rideProgress?: (b: Bundle) => number;
 }
 
 export function NightMap(props: NightMapProps) {
@@ -235,14 +237,17 @@ export function NightMap(props: NightMapProps) {
       )}
 
       {/* Re-route suggestions waiting on a volunteer's yes. */}
-      {open.map((s) => {
-        const a = patchById.get(s.fromShelterId)!.xy, b = patchById.get(s.toShelterId)!.xy;
+      {[...new Set(open.map((s) => `${s.fromShelterId}>${s.toShelterId}`))].map((pair) => {
+        const group = open.filter((s) => `${s.fromShelterId}>${s.toShelterId}` === pair);
+        const first = group[0]!;
+        const a = patchById.get(first.fromShelterId)!.xy, b = patchById.get(first.toShelterId)!.xy;
         const { d, at } = arc(a, b, -0.25);
         const mid = at(0.5);
+        const who = group.map((s) => name(s.volunteerId));
         return (
-          <g key={`s-${s.bundleId}`} className="nm-suggest">
+          <g key={`s-${pair}`} className="nm-suggest">
             <path d={d} />
-            <text x={mid.x} y={mid.y - 8} textAnchor="middle">suggested to {name(s.volunteerId)}</text>
+            <text x={mid.x} y={mid.y - 8} textAnchor="middle">suggested to {who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who.at(-1)}` : who[0]}</text>
           </g>
         );
       })}
@@ -317,7 +322,7 @@ export function NightMap(props: NightMapProps) {
         const { at: along } = arc(pointXY.get(b.pointId)!, patchById.get(b.shelterId!)!.xy);
         // Two riders on the same road at the same moment would sit on one dot: spread them out a little.
         const ahead = riders.slice(0, i).filter((o) => o.pointId === b.pointId && o.shelterId === b.shelterId).length;
-        const p = along(Math.max(0.1, rideProgress(b, now) - ahead * 0.22));
+        const p = along(Math.max(0.1, (props.rideProgress ?? ((x: Bundle) => rideProgress(x, now)))(b) - ahead * 0.22));
         return (
           <g key={`r-${b.id}`} className="nm-rider" transform={`translate(${p.x} ${p.y})`}>
             <circle r="13" className="nm-rider-glow" />
