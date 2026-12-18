@@ -79,6 +79,26 @@ export function tonightsLow(body: OpenMeteoHourly, now: Date): Forecast | undefi
   return { minTempC: Math.round(best.t * 10) / 10, coldestHour: best.hour, source: 'open-meteo', fetchedAt: now.toISOString() };
 }
 
+/**
+ * The temperature at a place right now, from Open-Meteo, rounded to a whole degree.
+ * Used for the donor receipt. Returns nothing on any failure: the receipt then simply leaves the line out.
+ */
+export async function currentTempC(
+  lat: number,
+  lng: number,
+  opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+): Promise<number | undefined> {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=temperature_2m`;
+  try {
+    const res = await (opts.fetchImpl ?? fetch)(url, { signal: AbortSignal.timeout(opts.timeoutMs ?? 3000) });
+    if (!res.ok) return undefined;
+    const t = ((await res.json()) as { current?: { temperature_2m?: number } }).current?.temperature_2m;
+    return typeof t === 'number' && Number.isFinite(t) ? Math.round(t) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Explicitly labelled stand-in for offline demos. The UI shows "Seeded forecast" wherever this is used. */
 export class SeededForecasts implements ForecastProvider {
   constructor(private readonly table: Record<string, number>, private readonly now: () => Date = () => new Date()) {}
