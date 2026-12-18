@@ -154,6 +154,10 @@ async function night(seedNo: number, rounds: number) {
         expect(n.received).toBeGreaterThanOrEqual(0);
       }
     }
+    // Every bundle's chain of custody still checks out after all those races and retries.
+    const audit = await ledger.auditCustody();
+    expect(audit.broken, `seed ${seedNo}: custody`).toEqual([]);
+    expect(audit.unsealed).toBe(0);
     stats.verified = verifiedOnce.size;
     return stats;
   } finally {
