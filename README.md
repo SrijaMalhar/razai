@@ -82,7 +82,7 @@ and runs unchanged in Lambda, in tests, and in local mode.
 | [`src/`](src/) | The React web app: coordinator, volunteer and caretaker screens |
 | [`pwa/sw.js`](pwa/sw.js) | The service worker that lets the app open with no signal (its file list is filled in by `vite.config.ts`) |
 | [`packages/local`](packages/local) | A small HTTP server that runs the same core against DynamoDB Local, for development |
-| [`scripts/`](scripts/) | Cloud seeding, Telegram setup, and the voice flow end-to-end check |
+| [`scripts/`](scripts/) | Cloud seeding, Telegram setup, the deployment check, and the voice flow end-to-end check |
 
 ## What it costs to run
 
@@ -150,6 +150,15 @@ Passwords for the demo accounts are written to `.demo-accounts.local.json`, whic
 To turn on voice notes, create a bot with @BotFather in Telegram, then run `npm run telegram:setup` and paste
 the token when asked. It goes straight into AWS Secrets Manager. Caretakers then tap **Connect Telegram** on
 their shelter page.
+
+Then check the whole deployment in one go, with the same AWS credentials:
+
+```bash
+npm run check:cloud              # table and stream, stock balance, frost, hold timers, receipt emails, Telegram
+npm run check:cloud -- --rush    # also 50 simultaneous claims against the real table (demo data only)
+```
+
+Each line says what was checked and what was found. It never prints a password, token or donor email.
 
 ## Tests
 
