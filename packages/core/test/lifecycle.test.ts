@@ -38,7 +38,9 @@ describe('bundle lifecycle', () => {
     await ledger.claim({ bundleId: b!.id, shelterId: 'S-SKK', volunteerId: 'V2', requestId: randomUUID() });
     await expect(ledger.pickup({ bundleId: b!.id, scannedId: 'B-NOPE', volunteerId: 'V2', requestId: randomUUID() })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(ledger.pickup({ bundleId: b!.id, scannedId: b!.id, volunteerId: 'V3', requestId: randomUUID() })).rejects.toMatchObject({ code: 'NOT_HOLDER' });
-    const picked = await ledger.pickup({ bundleId: b!.id, scannedId: b!.id.toLowerCase(), volunteerId: 'V2', requestId: randomUUID() });
+    // Typed on a phone keyboard: lower case, no dash, a stray space.
+    const typed = ` ${b!.id.toLowerCase().replace('-', '')} `;
+    const picked = await ledger.pickup({ bundleId: b!.id, scannedId: typed, volunteerId: 'V2', requestId: randomUUID() });
     expect(picked.state).toBe('IN_TRANSIT');
     expect(picked.expectedBy).toBeTruthy();
   });

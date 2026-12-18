@@ -582,7 +582,9 @@ export class Ledger {
 
   /** Volunteer scans the bundle's QR label at the collection point. The scanned id must match the claimed bundle. */
   async pickup(args: { bundleId: string; scannedId: string; volunteerId: string; requestId: string }): Promise<Bundle> {
-    if (args.scannedId.trim().toUpperCase() !== args.bundleId.toUpperCase()) {
+    // A typed label counts with or without the dash, spaces or capitals: "b 7kq2" is B-7KQ2.
+    const plain = (id: string) => id.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (plain(args.scannedId) !== plain(args.bundleId)) {
       throw new RazaiError('INVALID_INPUT', `This label is ${args.scannedId}, but your run is ${args.bundleId}`);
     }
     const bundle = await this.mustGet<Bundle>(K.bundle(args.bundleId), 'Bundle');
