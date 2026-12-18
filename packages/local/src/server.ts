@@ -177,7 +177,12 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { users: demoProfiles(), shelters: snap.shelters.map((s) => ({ id: s.id, name: s.name })), mode: 'local', seededWeather: SEEDED_WEATHER });
     }
     // The donor page: no sign-in, same as the public lookup function in the cloud.
+    // ?report=night is the night report, as the cloud function answers it.
     if (req.method === 'GET' && url.pathname === '/api/track') {
+      if (url.searchParams.get('report') === 'night') {
+        const { buildNightReport } = await import('@razai/core');
+        return send(res, 200, { ok: true, result: await buildNightReport(ledger, forecasts) });
+      }
       return send(res, 200, { ok: true, result: await service.trackDonation({ code: url.searchParams.get('code') ?? '' }) });
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
