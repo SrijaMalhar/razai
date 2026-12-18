@@ -10,6 +10,7 @@ export * from './forecast.js';
 export * from './service.js';
 export * from './stream.js';
 export * from './receipt.js';
+export * from './alerts.js';
 export * from './voice.js';
 export * from './rush.js';
 export * from './compare.js';
