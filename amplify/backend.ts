@@ -147,5 +147,8 @@ backend.addOutput({
     region: Stack.of(table).region,
     telegramWebhookUrl: webhook.url,
     telegramSecretArn: botSecret.secretArn,
+    // Read by scripts/check-cloud.ts to report on hold timers and receipt subscriptions.
+    holdScheduleGroup: holdGroup.ref,
+    receiptsTopicArn: receipts.topicArn,
   },
 });
