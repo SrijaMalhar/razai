@@ -143,7 +143,7 @@ async function main() {
     c.telegramWebhookUrl ? ok('Webhook URL', new URL(c.telegramWebhookUrl).host) : bad('Webhook URL', 'missing');
   });
 
-  await section('Donor page lookup (no sign-in)', async () => {
+  await section('Public pages (no sign-in)', async () => {
     if (!c.donorLookupUrl) return bad('Lookup URL', 'no donorLookupUrl in amplify_outputs.json: deploy the latest backend');
     const wrong = await fetch(`${c.donorLookupUrl}?code=D-ZZZZ-ZZZZ`);
     wrong.status === 404 ? ok('Unknown code', 'answered "no donation has that code"') : bad('Unknown code', `HTTP ${wrong.status}`);
@@ -151,6 +151,13 @@ async function main() {
     const body = (await demo.json()) as { ok: boolean; result?: { bundles: unknown[] } };
     if (body.ok) ok('Demo donation', `${DEMO_DONATION_CODE}: ${body.result?.bundles.length ?? 0} bundles`);
     else warn('Demo donation', `${DEMO_DONATION_CODE} not found: run npm run seed:cloud -- --reset to add it`);
+    const night = (await (await fetch(`${c.donorLookupUrl}?report=night`)).json()) as {
+      ok: boolean;
+      result?: { totals: { verified: number }; custody: { bundles: number; steps: number; broken: number } };
+    };
+    if (!night.ok || !night.result) bad('Night report', 'did not answer');
+    else if (night.result.custody.broken) bad('Chain of custody', `${night.result.custody.broken} bundles have a history that was changed`);
+    else ok('Night report and seals', `${night.result.totals.verified} items confirmed; ${night.result.custody.steps} custody steps over ${night.result.custody.bundles} bundles, none changed`);
     const post = await fetch(c.donorLookupUrl, { method: 'POST' });
     post.status >= 400 ? ok('Read only', `POST refused (HTTP ${post.status})`) : bad('Read only', `POST answered HTTP ${post.status}`);
   });
