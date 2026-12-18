@@ -1,6 +1,9 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import '@fontsource-variable/bricolage-grotesque';
+import '@fontsource/tiro-devanagari-hindi/devanagari-400.css';
+import '@fontsource/tiro-devanagari-hindi/latin-400.css';
 import './styles.css';
 
 // amplify_outputs.json is written by Amplify when the AWS backend is deployed (or by `npx ampx sandbox`).
