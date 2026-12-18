@@ -18,3 +18,22 @@ export function shortId(prefix: string): string {
   for (let i = 0; i < 4; i++) s += alphabet[randomInt(0, alphabet.length)];
   return `${prefix}-${s}`;
 }
+
+const DONATION_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+/**
+ * The code a donor keeps to follow their donation: D-7KQ2-M9XA. Eight characters from 31 is about 850 billion
+ * codes, so nobody finds someone else's donation by trying codes one after another.
+ */
+export function newDonationCode(): string {
+  let s = '';
+  for (let i = 0; i < 8; i++) s += DONATION_ALPHABET[randomInt(0, DONATION_ALPHABET.length)];
+  return `D-${s.slice(0, 4)}-${s.slice(4)}`;
+}
+
+/** A typed code counts with or without dashes, spaces or capitals: "d 7kq2 m9xa" is D-7KQ2-M9XA. */
+export function normalizeDonationCode(typed: string): string | undefined {
+  const s = typed.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const body = s.startsWith('D') && s.length === 9 ? s.slice(1) : s.length === 8 ? s : undefined;
+  return body ? `D-${body.slice(0, 4)}-${body.slice(4)}` : undefined;
+}
