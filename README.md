@@ -77,6 +77,9 @@ Only **VERIFIED** counts as delivered. A redirect changes where a RESERVED or IN
   Amazon Transcribe, read by a Strands agent on Amazon Bedrock (Nova 2 Lite), and turned into
   "कंबल (Blankets): 40 → 60 · Yes / No". Nothing changes until the caretaker taps Yes. If the model is
   unavailable, a keyword parser takes over and says so.
+- **Volunteers hear about changes on the road.** A volunteer who connects Telegram gets a message when a shelter
+  on their route no longer needs what they carry ("Kashmere Gate no longer needs your 10 blankets. Jama Masjid
+  does."), and one reminder before a hold ends. The choice is still made in the app; a chat never moves a run.
 - **हिंदी or English.** Volunteers and caretakers can switch their phone screen to Hindi with one tap, including
   the priority reasons and the server's messages ("Ravi ने अभी-अभी यह ले लिया"). The coordinator screen is English.
 - **Works on a weak signal.** A volunteer who loses signal can still record the pickup scan, the shelter's
@@ -254,7 +257,7 @@ Passwords for the demo accounts are written to `.demo-accounts.local.json`, whic
 
 To turn on voice notes, create a bot with @BotFather in Telegram, then run `npm run telegram:setup` and paste
 the token when asked. It goes straight into AWS Secrets Manager. Caretakers then tap **Connect Telegram** on
-their shelter page.
+their shelter page, and volunteers tap **Connect Telegram** under their runs for alerts.
 
 Then check the whole deployment in one go, with the same AWS credentials:
 
@@ -271,10 +274,10 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-55 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+60 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
 12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
 Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
-screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
+screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow and the volunteer alerts end to end against local stand-ins.
 
 ## What is real and what is demo
 
