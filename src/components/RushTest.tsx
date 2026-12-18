@@ -22,6 +22,12 @@ export function RushTest() {
       {report && (
         <div className="rush-result">
           <div className="big num">{report.taps} taps in {(report.ms / 1000).toFixed(1)} s</div>
+          {report.claimMs.p50 > 0 && (
+            <div className="faint num">
+              Each claim inside the API: {report.claimMs.p50} ms typical (p50), {report.claimMs.p99} ms at p99, {report.claimMs.max} ms slowest.
+              Includes retries when many people hit the same bundle; not the phone's network time.
+            </div>
+          )}
           <ul>
             <li><b className="num">{report.won}</b> got a run</li>
             <li><b className="num">{report.lostRace}</b> were told someone got there first</li>
