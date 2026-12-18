@@ -1,6 +1,6 @@
 import type { Forecast } from './priority.js';
 import { needStatus, rankNeeds } from './priority.js';
-import type { Snapshot } from './types.js';
+import type { Item, Snapshot } from './types.js';
 import { ITEM_LABEL } from './types.js';
 
 export type EscalationKind =
@@ -20,6 +20,8 @@ export interface Escalation {
   action: string;
   bundleId?: string;
   shelterId?: string;
+  /** The item a need-based alert is about, so the coordinator can act on that one need. */
+  item?: Item;
   volunteerId?: string;
 }
 
@@ -71,14 +73,14 @@ export function detectEscalations(snap: Snapshot, now: string, forecasts: Record
     if (n.remaining < 0) {
       const open = snap.suggestions.filter((x) => x.fromShelterId === n.shelterId && x.status === 'OPEN').length;
       out.push({
-        kind: 'OVER_PLEDGED', severity: 'high', shelterId: n.shelterId,
+        kind: 'OVER_PLEDGED', severity: 'high', shelterId: n.shelterId, item: n.item,
         title: `${s.name} now has ${-n.remaining} more ${ITEM_LABEL[n.item].toLowerCase()} coming than it needs`,
         why: 'The caretaker lowered the need after volunteers had set off.',
         action: open ? `${open} redirect ${open === 1 ? 'suggestion is' : 'suggestions are'} waiting for volunteers to accept` : 'No other shelter can take them. Bring the extra back to a collection point.',
       });
     } else if (n.remaining > 0 && needStatus(n, now) === 'NEEDS_RECONFIRMATION') {
       out.push({
-        kind: 'NEEDS_RECONFIRMATION', severity: 'medium', shelterId: n.shelterId,
+        kind: 'NEEDS_RECONFIRMATION', severity: 'medium', shelterId: n.shelterId, item: n.item,
         title: `Is ${s.name}'s need still right?`,
         why: `Last confirmed ${Math.floor((t - Date.parse(n.confirmedAt)) / 3_600_000)} h ago. Ranked lower until confirmed.`,
         action: `Ask the caretaker to tap "Still need ${n.remaining}"`,
@@ -93,7 +95,7 @@ export function detectEscalations(snap: Snapshot, now: string, forecasts: Record
     if (unclaimed < 3 && p.level === 'HIGH' && n && n.pledged === 0 && n.remaining > 0) {
       unclaimed++;
       out.push({
-        kind: 'URGENT_UNCLAIMED', severity: 'high', shelterId: p.shelterId,
+        kind: 'URGENT_UNCLAIMED', severity: 'high', shelterId: p.shelterId, item: p.item,
         title: `Nobody is taking ${ITEM_LABEL[p.item].toLowerCase()} to ${shelter.get(p.shelterId)?.name}`,
         why: p.reasons.slice(0, 2).join('. '),
         action: 'Ask a free volunteer to take this run',
