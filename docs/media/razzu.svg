@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 220" width="240" height="220" role="img" aria-labelledby="t">
+  <title id="t">Razzu, a folded quilt with a QR label, Razai's mascot</title>
+  <defs>
+    <clipPath id="quilt"><path d="M40 62c0-16 12-26 28-26h104c16 0 28 10 28 26v92c0 16-12 26-28 26H68c-16 0-28-10-28-26z"/></clipPath>
+  </defs>
+  <ellipse cx="120" cy="200" rx="78" ry="9" fill="#0f1b2d" opacity=".12"/>
+  <!-- body: a puffy folded razai -->
+  <path d="M40 62c0-16 12-26 28-26h104c16 0 28 10 28 26v92c0 16-12 26-28 26H68c-16 0-28-10-28-26z" fill="#e7a23c"/>
+  <g clip-path="url(#quilt)" stroke="#c9801f" stroke-width="2.5" stroke-dasharray="6 5" fill="none" opacity=".85">
+    <path d="M10 90 L110 -10 M10 150 L170 -10 M40 180 L230 -10 M100 180 L240 40 M160 180 L240 100"/>
+    <path d="M10 20 L170 180 M10 80 L110 180 M70 -10 L240 160 M130 -10 L240 100"/>
+  </g>
+  <!-- the fold: top flap -->
+  <path d="M40 62c0-16 12-26 28-26h104c16 0 28 10 28 26v10c-20 10-140 10-160 0z" fill="#f2bb5c"/>
+  <path d="M42 74c26 9 130 9 156 0" stroke="#c9801f" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <!-- face -->
+  <circle cx="96" cy="112" r="7" fill="#0f1b2d"/>
+  <circle cx="144" cy="112" r="7" fill="#0f1b2d"/>
+  <circle cx="98.5" cy="109.5" r="2.2" fill="#fff"/>
+  <circle cx="146.5" cy="109.5" r="2.2" fill="#fff"/>
+  <ellipse cx="80" cy="128" rx="9" ry="5.5" fill="#d9663f" opacity=".45"/>
+  <ellipse cx="160" cy="128" rx="9" ry="5.5" fill="#d9663f" opacity=".45"/>
+  <path d="M108 128c6 7 18 7 24 0" stroke="#0f1b2d" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <!-- QR label on a string -->
+  <path d="M184 96c14 6 20 20 18 34" stroke="#0f1b2d" stroke-width="2" fill="none"/>
+  <g transform="rotate(8 206 150)">
+    <rect x="186" y="128" width="40" height="44" rx="5" fill="#fff" stroke="#0f1b2d" stroke-width="2"/>
+    <g fill="#0f1b2d">
+      <rect x="192" y="134" width="10" height="10"/><rect x="210" y="134" width="10" height="10"/><rect x="192" y="152" width="10" height="10"/>
+      <rect x="206" y="150" width="4" height="4"/><rect x="214" y="154" width="4" height="4"/><rect x="208" y="158" width="4" height="4"/><rect x="216" y="146" width="4" height="4"/>
+    </g>
+    <rect x="194" y="136" width="6" height="6" fill="#fff"/><rect x="212" y="136" width="6" height="6" fill="#fff"/><rect x="194" y="154" width="6" height="6" fill="#fff"/>
+    <rect x="195.5" y="137.5" width="3" height="3" fill="#0f1b2d"/><rect x="213.5" y="137.5" width="3" height="3" fill="#0f1b2d"/><rect x="195.5" y="155.5" width="3" height="3" fill="#0f1b2d"/>
+  </g>
+  <!-- waving arm -->
+  <path d="M42 122c-10-2-17-10-19-20" stroke="#c9801f" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <circle cx="22" cy="98" r="6" fill="#e7a23c" stroke="#c9801f" stroke-width="2.5"/>
+  <!-- feet -->
+  <rect x="78" y="176" width="22" height="14" rx="7" fill="#0f1b2d"/>
+  <rect x="140" y="176" width="22" height="14" rx="7" fill="#0f1b2d"/>
+  <!-- snowflakes -->
+  <g stroke="#2f6fae" stroke-width="2" stroke-linecap="round" opacity=".7">
+    <path d="M22 30v16M14 38h16M16.5 32.5l11 11M27.5 32.5l-11 11"/>
+    <path d="M214 20v12M208 26h12M209.8 21.8l8.4 8.4M218.2 21.8l-8.4 8.4"/>
+  </g>
+</svg>
