@@ -125,7 +125,10 @@ export function Volunteer() {
           <button className="btn ghost small" onClick={() => setFlash(undefined)}>{t('OK', 'ठीक है')}</button>
         </div>
       )}
-      {actionError && <div className="error" role="alert">{message(actionError.message)}</div>}
+      {actionError && (
+        // Losing a race is normal on a busy night: say who got it, kindly, not as a red error.
+        <div className={actionError.code === 'BUNDLE_TAKEN' ? 'notice taken' : 'error'} role="alert">{message(actionError.message)}</div>
+      )}
       {offline && (
         <div className="notice offline" role="status">
           {t(
