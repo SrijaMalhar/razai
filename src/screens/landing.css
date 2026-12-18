@@ -52,11 +52,11 @@
 .msgs .m.me b { color: #9fe5d4; }
 .msgs .m time { float: right; font-size: 10.5px; color: #8696a0; margin: 6px 0 0 8px; }
 .msgs .m.x { box-shadow: 0 0 0 2px var(--madder); }
-.msgs .tag { position: absolute; right: -8px; bottom: -13px; background: var(--madder); color: #fff; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.msgs .tag { position: absolute; right: -8px; bottom: -13px; background: #b8434b; color: #fff; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
 
 .razai .scr { background: #f3f5fa; color: #18213a; padding: 18px 16px; }
 .razai .t { font-size: 12.5px; color: #5c6886; }
-.razai h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin: 4px 0 12px; }
+.razai .run-head { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin: 4px 0 12px; }
 .card-run { background: #fff; border-radius: 18px; padding: 16px; box-shadow: 0 1px 0 #dde3ee, 0 8px 20px rgba(23, 32, 56, 0.08); }
 .card-run .where { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .card-run .where b { font-size: 17px; }

@@ -63,7 +63,7 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
           <figure className="lp-phone razai">
             <div className="scr">
               <div className="t">Aisha, at the gurudwara desk</div>
-              <h3>Best run for you now</h3>
+              <p className="run-head">Best run for you now</p>
               <div className="card-run">
                 <div className="where">
                   <div>
