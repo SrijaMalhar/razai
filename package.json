@@ -18,7 +18,8 @@
     "seed": "npm run seed -w @razai/local",
     "sandbox": "ampx sandbox",
     "telegram:setup": "tsx scripts/telegram-setup.ts",
-    "test:voice": "tsx scripts/voice-e2e.ts"
+    "test:voice": "tsx scripts/voice-e2e.ts",
+    "record:night": "tsx scripts/record-night.ts"
   },
   "engines": {
     "node": ">=20"
