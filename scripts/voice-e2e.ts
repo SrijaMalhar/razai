@@ -100,6 +100,47 @@ async function main() {
   const events = await ledger.events(5);
   check(events.some((e) => e.type === 'NEED_SET' && e.detail === 'was 40, by voice note'), 'the coordinator feed records it as a voice note');
 
+  // ---- volunteer alerts: the same bot tells a volunteer about a re-route and a hold about to end
+  await ledger.putPoint({ id: 'P-GD', name: 'Gurudwara desk', lat: 28.657, lng: 77.231, seeded: true });
+  await ledger.putShelter({ id: 'S-JM', name: 'Jama Masjid shelter', lat: 28.651, lng: 77.233, capacity: 60, occupancy: 40, seeded: true } as never);
+  await ledger.setNeed({ shelterId: 'S-JM', item: 'BLANKET', requested: 30, actor: 'seed' });
+  await ledger.putProfile({ userId: 'vol-ravi', role: 'volunteer', name: 'Ravi' });
+  await ledger.ensureVolunteer('vol-ravi', 'Ravi');
+  const volChat = { id: 777, type: 'private' };
+  const link = await ledger.createLinkCode('vol-ravi');
+  await post({ message: { message_id: 20, chat: volChat, text: `/start ${link.code}` } });
+  check(String(sent.at(-1)?.body.text).startsWith('Linked. Razai will message you here'), 'links a volunteer chat for alerts');
+
+  // A 5-minute hold, so the sweep sees it ending soon.
+  const short = new Ledger({ doc, table: TABLE, holdMinutes: 5 });
+  await short.logBundle({ id: 'B-E2E1', pointId: 'P-GD', item: 'BLANKET', qty: 10, actor: 'coordinator', seeded: true });
+  await short.claim({ bundleId: 'B-E2E1', shelterId: 'S-KG', volunteerId: 'vol-ravi', requestId: 'e2e-claim' });
+  const { handler: expire } = await import('../amplify/functions/expire/handler');
+  const first = (await expire({})) as { warned: number };
+  const toRavi = () => sent.filter((m) => m.body.chat_id === '777').map((m) => String(m.body.text));
+  check(first.warned === 1 && toRavi().some((t) => t.startsWith('Your hold on B-E2E1 at Gurudwara desk ends at')), 'reminds the volunteer before the hold ends');
+  check(((await expire({})) as { warned: number }).warned === 0, 'reminds only once per hold');
+
+  const before = (await ledger.snapshot()).needs.find((n) => n.shelterId === 'S-KG' && n.item === 'BLANKET')!;
+  const after = await ledger.setNeed({ shelterId: 'S-KG', item: 'BLANKET', requested: 0, actor: 'care-kg' });
+  const { handler: stream } = await import('../amplify/functions/stream/handler');
+  const { marshall } = await import('@aws-sdk/util-dynamodb');
+  await stream({
+    Records: [
+      {
+        eventName: 'MODIFY',
+        dynamodb: {
+          OldImage: marshall({ kind: 'need', ...before }, { removeUndefinedValues: true }) as never,
+          NewImage: marshall({ kind: 'need', ...after }, { removeUndefinedValues: true }) as never,
+        },
+      },
+    ],
+  });
+  check(
+    toRavi().some((t) => t.startsWith('Kashmere Gate shelter no longer needs your 10 blankets. Jama Masjid shelter does')),
+    'tells the volunteer about the re-route, and leaves the choice to the app',
+  );
+
   await dropTable(client, TABLE);
   server.close();
 }
