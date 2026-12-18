@@ -25,6 +25,7 @@ type Outputs = {
     telegramSecretArn?: string;
     holdScheduleGroup?: string;
     receiptsTopicArn?: string;
+    dashboardName?: string;
   };
 };
 
@@ -141,12 +142,18 @@ async function main() {
     c.telegramWebhookUrl ? ok('Webhook URL', new URL(c.telegramWebhookUrl).host) : bad('Webhook URL', 'missing');
   });
 
+  if (c.dashboardName) {
+    console.log(`\nDashboard: https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}#dashboards/dashboard/${c.dashboardName}`);
+  }
+
   if (process.argv.includes('--rush')) {
     await section('Rush test on the real table', async () => {
       const snap = await ledger.snapshot();
       const fc = await forecasts.get(snap.shelters).catch(() => ({}));
       const r = await rushTest(ledger, { volunteers: 50, now: () => new Date().toISOString(), forecasts: fc, runId: `cli${Date.now().toString(36).slice(-4)}` });
       const line = `${r.volunteers} volunteers, ${r.taps} taps, ${r.won} won, ${r.lostRace} told someone else got it first, ${r.ms} ms`;
+      if (r.claimMs.p50) ok('Claim time inside the API', `p50 ${r.claimMs.p50} ms, p99 ${r.claimMs.p99} ms, slowest ${r.claimMs.max} ms`);
+      if (r.naive) ok('Same first wave without the transaction', `${r.naive.told} people told "yours" for ${r.naive.bundles} bundles, ${r.naive.doubleBooked} double-booked (throwaway copies)`);
       r.doubleBooked === 0 && r.overPromised === 0 && r.balancedDuring && r.balancedAfter
         ? ok('Rush test', `${line}; 0 double-booked, 0 over-promised, stock balanced; ${r.released} test holds given back`)
         : bad('Rush test', `${line}; double-booked ${r.doubleBooked}, over-promised ${r.overPromised}, balanced ${r.balancedDuring}/${r.balancedAfter}`);
