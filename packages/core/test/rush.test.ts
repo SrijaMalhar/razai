@@ -20,6 +20,24 @@ describe('rush test', () => {
     expect(after.bundles.every((b) => b.state === 'AVAILABLE')).toBe(true);
   });
 
+  it('runs the first wave again without the transaction, on throwaway copies, and shows the double-booking it would cause', async () => {
+    const { ledger } = await freshLedger();
+    await seedDemo(ledger, { profiles: false });
+    const before = await ledger.snapshot();
+    const r = await rushTest(ledger, { volunteers: 50, now: () => new Date().toISOString(), forecasts: {}, runId: 't3' });
+    expect(r.naive).toBeDefined();
+    const n = r.naive!;
+    expect(n.taps).toBe(50);
+    // Same taps, no condition: more people are told "yours" than there are bundles.
+    expect(n.told).toBeGreaterThan(n.doubleBooked);
+    expect(n.doubleBooked).toBeGreaterThan(0);
+    expect(n.extraPromises).toBeGreaterThan(0);
+    expect(r.doubleBooked).toBe(0);
+    // The copies are gone and the real bundles are untouched.
+    const after = await ledger.snapshot();
+    expect(after.bundles.map((b) => [b.id, b.state])).toEqual(before.bundles.map((b) => [b.id, b.state]));
+  });
+
   it('does not blame the rush for a need that was lowered mid-route before it started', async () => {
     const { ledger } = await freshLedger();
     await seedDemo(ledger, { profiles: false });
