@@ -17,3 +17,4 @@ export * from './compare.js';
 export * from './table.js';
 export * from './seed.js';
 export * from './custody.js';
+export * from './report.js';
