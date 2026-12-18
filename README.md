@@ -40,12 +40,20 @@ Screenshots are from local mode on the seeded demo drive. The group chat figure 
 
 ## How a bundle moves
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AVAILABLE: logged at a collection point
+    AVAILABLE --> RESERVED: volunteer taps Claim
+    RESERVED --> AVAILABLE: 20 minutes pass, or "Can't go"
+    RESERVED --> IN_TRANSIT: QR label scanned at the desk
+    IN_TRANSIT --> VERIFIED: shelter reads out its code
+    IN_TRANSIT --> HANDED_OVER: no code to hand
+    HANDED_OVER --> VERIFIED: caretaker taps "We received"
+    VERIFIED --> [*]
 ```
- logged at a collection point ──► AVAILABLE
-        volunteer taps "Claim" ──► RESERVED      (held for 20 min, then released automatically)
-     volunteer scans QR label ──► IN_TRANSIT
-   shelter reads out its code ──► VERIFIED       (or HANDED_OVER, then the caretaker taps "We received")
-```
+
+Only **VERIFIED** counts as delivered. A redirect changes where a RESERVED or IN_TRANSIT bundle is going, never its state.
 
 - **No double-booking.** A claim is one DynamoDB transaction: the bundle must be available, the shelter must
   still need that many, and the volunteer must be free. Fifty people pressing Claim at once produce one winner
@@ -86,6 +94,51 @@ Screenshots are from local mode on the seeded demo drive. The group chat figure 
   coordinated by a group chat versus by Razai. It is a model of chat behaviour and is labelled as one.
 
 Razai stores nothing about the people staying in shelters. It tracks shelters, needs and bundles only.
+
+## Under the hood
+
+**Two phones, one bundle.** The claim is a single DynamoDB transaction with three conditions. Whoever's write lands
+second fails the condition and is told who won.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as Ravi's phone
+    participant A as Aisha's phone
+    participant L as AppSync + rpc Lambda
+    participant D as DynamoDB
+    participant S as EventBridge Scheduler
+    participant T as stream Lambda
+    par same moment
+        R->>L: claim B-4GK3 for Kashmere Gate
+    and
+        A->>L: claim B-4GK3 for Kashmere Gate
+    end
+    L->>D: TransactWrite: bundle AVAILABLE? need still short? Ravi free?
+    D-->>L: committed
+    L->>D: TransactWrite for Aisha, same conditions
+    D-->>L: ConditionalCheckFailed (bundle is RESERVED)
+    L->>S: one-off schedule hold-B-4GK3, 20 minutes from now
+    L-->>R: Yours for 20 minutes
+    L-->>A: Ravi reserved this a moment ago, plus the next best run
+    D-)T: table stream
+    T-)R: AppSync pushes the change to every open screen
+```
+
+**A need drops while blankets are on the road.** The table stream notices the shelter is now over-pledged and
+looks for a better home for the extra. It only ever suggests.
+
+```mermaid
+flowchart LR
+    A["Caretaker, or coordinator on a phone call,<br/>lowers a need"] --> B[("Need row<br/>in DynamoDB")]
+    B -- stream --> C{"More on the way<br/>than now needed?"}
+    C -- no --> D[Nothing to do]
+    C -- yes --> E["Runs still at the desk first,<br/>then ones already on the road"]
+    E --> F["Score other shelters that<br/>have room for the bundle"]
+    F --> G["Suggestion on the<br/>volunteer's phone"]
+    G -- "Go there instead" --> H["Bundle re-pointed,<br/>new code to the new caretaker"]
+    G -- "Keep my route" --> I[Nothing changes]
+```
 
 ## Built on AWS
 
