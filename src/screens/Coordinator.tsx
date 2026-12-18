@@ -23,6 +23,8 @@ export interface Dashboard {
   priorities: Priority[];
   escalations: Escalation[];
   forecasts: Record<string, Forecast | undefined>;
+  /** Where ride distances come from: Amazon Location road routes, or the straight-line estimate. */
+  distances?: 'amazon-location' | 'estimate';
   events: LedgerEvent[];
   now: string;
 }
@@ -39,6 +41,14 @@ function WeatherNote({ forecasts }: { forecasts: Record<string, Forecast | undef
   );
 }
 
+function DistanceNote({ source }: { source?: 'amazon-location' | 'estimate' }) {
+  return source === 'amazon-location' ? (
+    <span className="pill" title="Road distance and scooter ride time from Amazon Location Service">Road routes · Amazon Location</span>
+  ) : (
+    <span className="pill frost" title="Straight line × 1.35, at 20 km/h">Distances estimated</span>
+  );
+}
+
 export function Coordinator() {
   const { data, error, loading } = useLive<Dashboard>('dashboard');
   const [tab, setTab] = useState<'watch' | 'runs' | 'shelters' | 'intake' | 'rush' | 'compare'>('watch');
@@ -52,7 +62,10 @@ export function Coordinator() {
       <div className="pane">
         <div className="spread" style={{ marginBottom: 10 }}>
           <h2>Who needs help most</h2>
-          <WeatherNote forecasts={data.forecasts} />
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <WeatherNote forecasts={data.forecasts} />
+            <DistanceNote source={data.distances} />
+          </div>
         </div>
         <PriorityList priorities={data.priorities} shelters={s.shelters} needs={s.needs} />
       </div>
