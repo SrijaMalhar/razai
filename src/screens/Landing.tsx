@@ -1,0 +1,150 @@
+import './landing.css';
+
+/**
+ * The first thing anyone sees, before signing in: the problem in one look (a group chat next to Razai at the
+ * same moment), then a way to watch a whole drive night without an account.
+ */
+export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
+  return (
+    <div className="lp">
+      <header className="lp-top">
+        <a className="lp-brand" href="#/">
+          <span className="lp-logo" aria-hidden />
+          <b>Razai</b>
+          <span className="lp-hi" lang="hi">रज़ाई</span>
+        </a>
+        <nav>
+          <a href="#/demo">Watch a night</a>
+          <a href="#how">How it holds up</a>
+          <button className="lp-link" onClick={onOpenApp}>Open Razai</button>
+        </nav>
+      </header>
+
+      <main className="lp-hero">
+        <section className="lp-pitch">
+          <p className="lp-temp">
+            <strong>4°C</strong> before dawn, on a December night in Delhi.
+          </p>
+          <h1>Tonight's blankets shouldn't depend on who read the group chat first.</h1>
+          <p className="lede">
+            A college drive has 245 blankets and jackets, five night shelters and six volunteers on scooters. On WhatsApp, two of
+            them ride off with the same bundle while a shelter full of children gets nothing. Razai gives every bundle exactly one
+            rider and one destination, and counts it only when the shelter confirms it arrived.
+          </p>
+          <div className="lp-cta">
+            <a className="lp-btn main" href="#/demo">Watch a drive night</a>
+            <button className="lp-btn alt" onClick={onOpenApp}>Try it as a volunteer</button>
+          </div>
+          <p className="lp-note">The replay needs no sign-in. It was recorded through the real app on demo data.</p>
+        </section>
+
+        <section className="lp-duel" aria-label="The same moment in a group chat and in Razai">
+          <figure className="lp-phone chat">
+            <div className="scr">
+              <div className="chat-bar">
+                NSS Blanket Drive
+                <small>Neha, Ravi, Aisha, Kabir, +38</small>
+              </div>
+              <div className="msgs">
+                <div className="m k"><b>Kashmere Gate caretaker</b>Need 40 blankets tonight, many kids here<time>7:02</time></div>
+                <div className="m"><b>Neha</b>Gurudwara desk has 10-blanket bundles, who can go?<time>7:03</time></div>
+                <div className="m p x"><b>Ravi</b>Taking the gurudwara bundle to Kashmere Gate 🛵<time>7:05</time></div>
+                <div className="m x">
+                  <b>Aisha</b>On my way with gurudwara blankets!!<time>7:05</time>
+                  <span className="tag">Same bundle, two riders</span>
+                </div>
+                <div className="m"><b>Kabir</b>Yamuna Pushta still needs?? no one replied<time>7:18</time></div>
+                <div className="m k"><b>Kashmere Gate caretaker</b>Govt truck came, we are full now 🙏<time>7:31</time></div>
+                <div className="m me"><b>You</b>Ravi Aisha both of you??<time>7:32</time></div>
+              </div>
+            </div>
+            <figcaption><b>The group chat</b>, 7:32 PM</figcaption>
+          </figure>
+          <figure className="lp-phone razai">
+            <div className="scr">
+              <div className="t">Aisha, at the gurudwara desk</div>
+              <h3>Best run for you now</h3>
+              <div className="card-run">
+                <div className="where">
+                  <div>
+                    <b>Yamuna Pushta shelter</b>
+                    <div className="t">10 blankets, 2.2 km by road</div>
+                  </div>
+                  <div className="ring" style={{ ['--p' as string]: '73%' }}><i>73</i></div>
+                </div>
+                <div className="why">
+                  <div>Needs 60 more, nobody is on the way</div>
+                  <div>Drops to 4°C by 5 AM</div>
+                  <div>118 of 120 beds taken</div>
+                </div>
+                <span className="claim">Claim this run</span>
+              </div>
+              <div className="taken">
+                <b>Ravi reserved the Kashmere Gate bundle a moment ago.</b> This is your next best run, and it's yours alone once you tap.
+              </div>
+              <div className="hold"><span className="mini" />Held for you for 20 minutes once claimed</div>
+            </div>
+            <figcaption><b>Razai</b>, the same moment</figcaption>
+          </figure>
+        </section>
+      </main>
+
+      <section className="lp-proof" id="how" aria-label="How it holds up">
+        <div><b>142 taps from 50 phones at once</b> on the live AWS stack</div>
+        <div><b>0 bundles</b> promised to two people</div>
+        <div><b>Every item accounted for</b>, checked on every change</div>
+      </section>
+
+      <section className="lp-rows">
+        <h2>Four things a group chat gets wrong on a drive night</h2>
+        <ol>
+          <li>
+            <span className="lp-glyph two" aria-hidden />
+            <div>
+              <h3>Two riders, one bundle</h3>
+              <p>
+                Every claim is one DynamoDB transaction. When 50 people tap at once, exactly one gets each bundle and everyone else is
+                shown their next best run.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="lp-glyph turn" aria-hidden />
+            <div>
+              <h3>Plans change mid-ride</h3>
+              <p>
+                When a shelter fills up, riders already heading there get a suggestion for the nearest place that still needs it. They
+                decide. Nothing moves without their yes.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="lp-glyph frost" aria-hidden />
+            <div>
+              <h3>Old asks look like new ones</h3>
+              <p>A need nobody has confirmed for hours frosts over and counts for less, until the caretaker says it still stands.</p>
+            </div>
+          </li>
+          <li>
+            <span className="lp-glyph code" aria-hidden />
+            <div>
+              <h3>"Delivered" proves nothing</h3>
+              <p>
+                The caretaker reads a one-time code to the rider. Only then does a bundle count as delivered, and the donor gets a receipt.
+              </p>
+            </div>
+          </li>
+        </ol>
+        <div className="lp-cta center">
+          <a className="lp-btn main" href="#/demo">Watch it happen</a>
+          <button className="lp-btn alt" onClick={onOpenApp}>Open Razai</button>
+        </div>
+      </section>
+
+      <footer className="lp-foot">
+        Built on AWS: AppSync, Lambda, DynamoDB, EventBridge Scheduler, Amazon Location, Transcribe, Bedrock and SNS. Razai stores counts
+        for shelters, never anything about the people sleeping in them. Demo shelters, people and needs are made up and labelled so.
+      </footer>
+    </div>
+  );
+}
