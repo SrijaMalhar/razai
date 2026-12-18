@@ -27,6 +27,11 @@ export interface RushReport {
    * Shows what the transaction prevents. Absent if the comparison could not run.
    */
   naive?: { taps: number; bundles: number; told: number; doubleBooked: number; extraPromises: number; worst: number };
+  /**
+   * How long one claim took inside the API, from the call to the ledger's answer (DynamoDB transaction and any retries),
+   * over every tap. Network time to the phone is not included.
+   */
+  claimMs: { p50: number; p99: number; max: number };
   /** Taps whose answer was "lost on a bad signal", so the phone sent the same claim again. */
   resent: number;
   balancedDuring: boolean;
@@ -50,11 +55,12 @@ export async function rushTest(
 
   const report: RushReport = {
     volunteers: ids.length, taps: 0, won: 0, lostRace: 0, needFilled: 0, busy: 0, failed: 0,
-    doubleBooked: 0, overPromised: 0, overBefore: 0, resent: 0, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
+    doubleBooked: 0, overPromised: 0, overBefore: 0, resent: 0, claimMs: { p50: 0, p99: 0, max: 0 }, balancedDuring: false, balancedAfter: false, released: 0, ms: 0,
   };
   const winners = new Map<string, string>(); // bundleId -> volunteer
   let waiting = ids;
   let firstWave: { volunteerId: string; bundleId: string }[] = [];
+  const timings: number[] = [];
 
   // Wave 1: everyone sees the same top three runs and most tap the first.
   // Waves 2 and 3: whoever lost looks again, like the app suggests, and spreads over what is still free.
@@ -80,7 +86,12 @@ export async function rushTest(
             report.resent++;
             await ledger.claim(req).catch(() => undefined);
           }
-          await ledger.claim(req);
+          const started = performance.now();
+          try {
+            await ledger.claim(req);
+          } finally {
+            timings.push(performance.now() - started);
+          }
           if (winners.has(pick.bundleId)) report.doubleBooked++;
           winners.set(pick.bundleId, volunteerId);
           report.won++;
@@ -113,6 +124,7 @@ export async function rushTest(
   report.released = released.filter(Boolean).length;
   report.balancedAfter = checkBalance(await ledger.snapshot()).ok;
   report.ms = Date.now() - t0;
+  report.claimMs = percentiles(timings);
 
   // The same first wave without the transaction, for the side-by-side.
   if (firstWave.length) {
@@ -131,4 +143,12 @@ export async function rushTest(
     }
   }
   return report;
+}
+
+/** Nearest-rank percentiles, rounded to whole milliseconds. */
+export function percentiles(xs: number[]): { p50: number; p99: number; max: number } {
+  if (!xs.length) return { p50: 0, p99: 0, max: 0 };
+  const sorted = [...xs].sort((a, b) => a - b);
+  const at = (p: number) => sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)]!;
+  return { p50: Math.round(at(50)), p99: Math.round(at(99)), max: Math.round(sorted[sorted.length - 1]!) };
 }
