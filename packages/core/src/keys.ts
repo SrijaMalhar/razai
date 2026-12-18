@@ -17,6 +17,8 @@ export const K = {
   telegram: (chatId: string) => ({ PK: `TG#${chatId}`, SK: 'LINK' }),
   /** The other direction: which chat to alert for a user. */
   telegramUser: (userId: string) => ({ PK: `USER#${userId}`, SK: 'TELEGRAM' }),
+  /** One donation: the bundles a donor handed in together, found by the code the donor keeps. */
+  donation: (code: string) => ({ PK: `DONATION#${code}`, SK: 'META' }),
   /** A need change heard in a voice note, waiting for the caretaker's tap. */
   pendingVoice: (id: string) => ({ PK: `VOICE#${id}`, SK: 'PENDING' }),
   driveIndex: (driveId: string, sk: string) => ({ GSI1PK: `DRIVE#${driveId}`, GSI1SK: sk }),

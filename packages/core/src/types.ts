@@ -184,3 +184,33 @@ export interface Profile {
   /** Caretakers only: the one shelter they speak for. */
   shelterId?: string;
 }
+
+/** Bundles a donor handed in together. The code is the only way to look it up; nothing about the donor is kept here. */
+export interface Donation {
+  code: string;
+  driveId: string;
+  pointId: string;
+  bundleIds: string[];
+  createdAt: string;
+  seeded: boolean;
+}
+
+/** Where a donor's bundle is, in words a donor needs. No volunteer, caretaker or donor names. */
+export type DonationStage = 'AT_DESK' | 'CLAIMED' | 'ON_THE_WAY' | 'HANDED_OVER' | 'DELIVERED';
+
+export interface DonationView {
+  code: string;
+  loggedAt: string;
+  point: string;
+  seeded: boolean;
+  bundles: {
+    id: string;
+    item: Item;
+    qty: number;
+    stage: DonationStage;
+    /** Shown once a volunteer has claimed it for a shelter. */
+    shelter?: string;
+    pickedUpAt?: string;
+    deliveredAt?: string;
+  }[];
+}
