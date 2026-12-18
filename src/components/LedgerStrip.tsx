@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import type { BalanceReport } from '@razai/core/balance';
 
 /**
  * The rule judges can watch: two independent counts must agree at all times.
  * Left side comes from intake records; the right side from every bundle's current state.
  */
-export function LedgerStrip({ balance }: { balance: BalanceReport }) {
+export function LedgerStrip({ balance, extra }: { balance: BalanceReport; extra?: ReactNode }) {
   const t = balance.totals;
   const terms: [string, number][] = [
     ['Available', t.available],
@@ -34,6 +35,7 @@ export function LedgerStrip({ balance }: { balance: BalanceReport }) {
       <div className={`verdict ${balance.ok ? 'ok' : 'bad'}`} title={balance.violations.join('\n')}>
         {balance.ok ? '✓ Every item accounted for' : `✗ ${balance.violations.length} rule${balance.violations.length === 1 ? '' : 's'} broken`}
       </div>
+      {extra}
     </div>
   );
 }
