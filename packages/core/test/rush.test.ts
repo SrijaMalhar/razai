@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rushTest, seedDemo } from '../src';
+import { percentiles } from '../src/rush.js';
 import { freshLedger } from './fixture';
 
 describe('rush test', () => {
@@ -18,6 +19,9 @@ describe('rush test', () => {
     expect(r.released).toBe(r.won);
     // 10 phones lost the answer and sent the same claim again; still one holder per bundle.
     expect(r.resent).toBe(10);
+    expect(r.claimMs.p50).toBeGreaterThan(0);
+    expect(r.claimMs.p99).toBeGreaterThanOrEqual(r.claimMs.p50);
+    expect(r.claimMs.max).toBeGreaterThanOrEqual(r.claimMs.p99);
     const after = await ledger.snapshot();
     expect(after.bundles.every((b) => b.state === 'AVAILABLE')).toBe(true);
   });
@@ -60,5 +64,14 @@ describe('rush test', () => {
     await ledger.putPoint({ id: 'P-1', name: 'Desk', lat: 28.6, lng: 77.2, seeded: false } as never);
     await ledger.logBundle({ pointId: 'P-1', item: 'BLANKET', qty: 10, actor: 'coord', seeded: false });
     await expect(rushTest(ledger, { volunteers: 10, now: () => new Date().toISOString(), forecasts: {}, runId: 't2' })).rejects.toThrow(/demo drive/);
+  });
+});
+
+describe('claim timing', () => {
+  it('reads p50 and p99 by nearest rank', () => {
+    const xs = Array.from({ length: 100 }, (_, i) => i + 1);
+    expect(percentiles(xs)).toEqual({ p50: 50, p99: 99, max: 100 });
+    expect(percentiles([7])).toEqual({ p50: 7, p99: 7, max: 7 });
+    expect(percentiles([])).toEqual({ p50: 0, p99: 0, max: 0 });
   });
 });
