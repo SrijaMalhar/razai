@@ -118,7 +118,8 @@ const botSecret = new Secret(stack, 'TelegramBot', {
     passwordLength: 40,
   },
 });
-for (const [fn, f] of [[telegramFn, backend.telegram], [voiceFn, backend.voice], [rpcFn, backend.rpc]] as const) {
+// stream and expire read it too, to send volunteers their re-route and hold reminders.
+for (const [fn, f] of [[telegramFn, backend.telegram], [voiceFn, backend.voice], [rpcFn, backend.rpc], [streamFn, backend.stream], [expireFn, backend.expire]] as const) {
   botSecret.grantRead(fn);
   f.addEnvironment('TELEGRAM_SECRET_ARN', botSecret.secretArn);
 }
