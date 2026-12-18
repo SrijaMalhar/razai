@@ -7,6 +7,7 @@ import { rankNeeds, suggestRuns } from './priority.js';
 import { rushTest } from './rush.js';
 import { compareCoordination } from './compare.js';
 import { distanceSource } from './geo.js';
+import { normalizeDonationCode } from './codes.js';
 import { ITEMS, type CollectionPoint, type Item, type Role, type Shelter } from './types.js';
 
 export interface Caller {
@@ -191,14 +192,26 @@ export class RazaiService {
           if (donorEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(donorEmail)) {
             throw new RazaiError('INVALID_INPUT', 'That donor email does not look right');
           }
+          const typed = optStr(input, 'donationCode', 20);
+          const donationCode = typed ? normalizeDonationCode(typed) : undefined;
+          if (typed && !donationCode) throw new RazaiError('INVALID_INPUT', 'That donation code does not look right');
           return L.logBundle({
             pointId: str(input, 'pointId'),
             item: item(input),
             qty: int(input, 'qty', 1, 200),
             donorEmail,
+            donationCode,
             actor: caller.userId,
             requestId: str(input, 'requestId'),
           });
+        },
+      },
+
+      openDonation: {
+        write: true,
+        run: async (input, caller) => {
+          requireRole(caller, 'coordinator');
+          return L.openDonation({ pointId: str(input, 'pointId') });
         },
       },
 
@@ -336,6 +349,12 @@ export class RazaiService {
 
   private now(): string {
     return (this.deps.now ?? (() => new Date()))().toISOString();
+  }
+
+  /** The one thing anyone can ask without signing in: where a donation is, by the code the donor holds. */
+  async trackDonation(input: unknown): Promise<unknown> {
+    const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    return this.deps.ledger.trackDonation(str(args, 'code', 20));
   }
 
   get operations(): string[] {
