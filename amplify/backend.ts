@@ -8,6 +8,7 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import { CfnScheduleGroup } from 'aws-cdk-lib/aws-scheduler';
 import { Topic } from 'aws-cdk-lib/aws-sns';
+import { Dashboard, GraphWidget, MathExpression, Metric, TextWidget } from 'aws-cdk-lib/aws-cloudwatch';
 import { auth } from './auth/resource';
 import { data } from './data/resource';
 import { rpc } from './functions/rpc/resource';
@@ -149,6 +150,72 @@ voiceFn.addToRolePolicy(
   }),
 );
 
+// ------------------------------------------------------------------ CloudWatch dashboard
+// What happened tonight, on one page: claims won and lost, how long they took, deliveries, and anything failing.
+// The Razai/* metrics come from Embedded Metric Format log lines in the rpc function (functions/shared/metrics.ts).
+const op = (name: string, outcome: string, metric = 'Requests', statistic = 'Sum', label?: string) =>
+  new Metric({ namespace: 'Razai', metricName: metric, dimensionsMap: { Op: name, Outcome: outcome }, statistic, period: Duration.minutes(1), label: label ?? `${name} ${outcome}` });
+// Its own stack, so it can read from both the function and the data stacks without a circular reference.
+const dashboard = new Dashboard(backend.createStack('monitoring'), 'Dashboard', { defaultInterval: Duration.hours(6) });
+dashboard.addWidgets(
+  new TextWidget({
+    markdown: '## Razai tonight\nClaims, deliveries and errors from the live stack. Lost races are expected: they are the transaction saying no.',
+    width: 24,
+    height: 2,
+  }),
+);
+dashboard.addWidgets(
+  new GraphWidget({
+    title: 'Claims: won vs someone got there first',
+    left: [op('claim', 'ok', 'Requests', 'Sum', 'won'), op('claim', 'BUNDLE_TAKEN', 'Requests', 'Sum', 'someone got there first'), op('claim', 'NEED_FILLED', 'Requests', 'Sum', 'shelter already covered')],
+    width: 8,
+  }),
+  new GraphWidget({
+    title: 'Claim time inside the API (ms)',
+    left: [op('claim', 'ok', 'Ms', 'p50', 'p50'), op('claim', 'ok', 'Ms', 'p99', 'p99')],
+    width: 8,
+  }),
+  new GraphWidget({
+    title: 'Deliveries confirmed',
+    left: [
+      new MathExpression({
+        expression: 'v + c',
+        usingMetrics: { v: op('verify', 'ok').with({ period: Duration.minutes(5) }), c: op('caretakerConfirm', 'ok').with({ period: Duration.minutes(5) }) },
+        label: 'confirmed (code or caretaker)',
+        period: Duration.minutes(5),
+      }),
+      op('verify', 'BAD_CODE', 'Requests', 'Sum', 'wrong code typed'),
+    ],
+    width: 8,
+  }),
+);
+dashboard.addWidgets(
+  new GraphWidget({
+    title: 'Lambda errors',
+    left: [
+      rpcFn.metricErrors({ label: 'rpc', period: Duration.minutes(5) }),
+      streamFn.metricErrors({ label: 'stream', period: Duration.minutes(5) }),
+      expireFn.metricErrors({ label: 'expire', period: Duration.minutes(5) }),
+      telegramFn.metricErrors({ label: 'telegram', period: Duration.minutes(5) }),
+      voiceFn.metricErrors({ label: 'voice', period: Duration.minutes(5) }),
+    ],
+    width: 8,
+  }),
+  new GraphWidget({
+    title: 'DynamoDB: transaction conflicts and refused conditions',
+    left: [
+      table.metric('TransactionConflict', { statistic: 'Sum', period: Duration.minutes(5), label: 'transaction conflicts' }),
+      table.metricConditionalCheckFailedRequests({ period: Duration.minutes(5), label: 'conditions refused' }),
+    ],
+    width: 8,
+  }),
+  new GraphWidget({
+    title: 'Live updates: stream lag (ms)',
+    left: [streamFn.metric('IteratorAge', { statistic: 'Maximum', period: Duration.minutes(5), label: 'oldest change waiting' })],
+    width: 8,
+  }),
+);
+
 // ------------------------------------------------------------------ for the seed and Telegram setup scripts
 backend.addOutput({
   custom: {
@@ -159,5 +226,6 @@ backend.addOutput({
     // Read by scripts/check-cloud.ts to report on hold timers and receipt subscriptions.
     holdScheduleGroup: holdGroup.ref,
     receiptsTopicArn: receipts.topicArn,
+    dashboardName: dashboard.dashboardName,
   },
 });
