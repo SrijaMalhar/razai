@@ -8,6 +8,7 @@ import { QUEUEABLE } from '../api/offline';
 import { SyncStatus } from '../components/SyncStatus';
 import { TelegramLink } from '../components/TelegramLink';
 import { Countdown } from '../components/Countdown';
+import { RideThread } from '../components/RideThread';
 import { Scanner, canScan } from '../components/Scanner';
 import { useLang } from '../lib/i18n';
 import { clock } from '../lib/format';
@@ -208,7 +209,10 @@ export function Volunteer() {
           <div className="head">
             <div className="label">{t('On the way to', 'पहुँचाना है')} {pickedUpHere && <span className="pill medium">{t('Pickup not synced yet', 'पिकअप अभी सिंक नहीं हुआ')}</span>}</div>
             <div style={{ fontSize: 22, fontWeight: 800 }}>{shelterName(a.shelterId)}</div>
-            <div style={{ color: '#d6dfeb' }}>{qty(a.item, a.qty)} · {t('bundle', 'बंडल')} {a.id}</div>
+            <div style={{ color: 'var(--dim)' }}>{qty(a.item, a.qty)} · {t('bundle', 'बंडल')} {a.id}</div>
+            <div style={{ marginTop: 10 }}>
+              <RideThread from={pointName(a.pointId) ?? ""} to={shelterName(a.shelterId) ?? ""} pickedUpAt={a.pickedUpAt ?? new Date().toISOString()} expectedBy={a.expectedBy} />
+            </div>
           </div>
           <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, t(`Delivered and verified: ${qty(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`, `पहुँच गया और पक्का हुआ: ${qty(a.item, a.qty)}, ${shelterName(a.shelterId)} में। धन्यवाद।`), { label: t(`Delivered ${a.id} to ${shelterName(a.shelterId)}`, `${a.id} ${shelterName(a.shelterId)} में पहुँचाया`), flash: t('No signal. The code is saved on this phone and gets checked when it syncs.', 'सिग्नल नहीं है। कोड इस फ़ोन में सेव है, सिंक होने पर जाँचा जाएगा।') }); }}>
             {go(directions(data.shelters.find((x) => x.id === a.shelterId)), shelterName(a.shelterId))}
@@ -265,9 +269,8 @@ export function Volunteer() {
                   <div className="label">{i === 0 ? t('Most needed', 'सबसे ज़रूरी') : t('Also needed', 'यह भी ज़रूरी')}</div>
                   <div style={{ fontSize: 20, fontWeight: 800 }}>{qty(o.item, o.qty)}</div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 26, fontWeight: 800 }}>{o.priority.score}</div>
-                  <div className="label">{t('priority', 'प्राथमिकता')}</div>
+                <div className={`score-ring ${o.priority.level === 'HIGH' ? '' : 'medium'}`} style={{ ['--p' as string]: `${o.priority.score}%` }} title={t('Priority out of 100', '100 में से प्राथमिकता')}>
+                  <b>{o.priority.score}</b>
                 </div>
               </div>
               <div className="body col" style={{ gap: 12 }}>
