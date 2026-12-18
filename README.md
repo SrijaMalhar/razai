@@ -167,6 +167,7 @@ flowchart LR
 | Road distances and scooter ride times | Amazon Location Service (Routes): one route matrix from every collection point to every shelter, kept 6 hours. If it can't be reached, distances fall back to an estimate and the dashboard says so |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
+| Monitoring | Amazon CloudWatch: one dashboard (claims won and lost, claim time p50 and p99, deliveries confirmed, Lambda errors, DynamoDB transaction conflicts, stream lag), fed by Embedded Metric Format log lines from the API. `npm run check:cloud` prints its link |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |
 
 All of it is defined in [`amplify/`](amplify/). The domain logic lives in [`packages/core`](packages/core)
@@ -270,8 +271,8 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-51 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
-12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test (including the same taps done read-then-write, which double-books), and the
+55 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
 Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
 screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
 
