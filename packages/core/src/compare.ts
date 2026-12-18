@@ -22,6 +22,21 @@ export interface ModeResult {
   /** Trips actually made. In Razai a bundle with no open need stays at the desk. */
   tripsMade: number;
   perNeed: { shelterId: string; item: Item; needed: number; delivered: number }[];
+  /** Road km ridden over all trips, and the part of it spent on trips whose whole load wasn't needed. */
+  kmRidden: number;
+  kmWasted: number;
+  /** Trip by trip, in the order the volunteers set out, so the screen can replay the night. */
+  steps: ReplayStep[];
+}
+
+export interface ReplayStep {
+  bundleId: string;
+  item: Item;
+  qty: number;
+  /** Missing when the bundle stayed at the desk (Razai found no open need it fits). */
+  shelterId?: string;
+  km: number;
+  wasted: boolean;
 }
 
 export interface Comparison {
@@ -46,7 +61,7 @@ function score(needs: Map<NeedKey, { shelterId: string; item: Item; needed: numb
     if (n.needed > 0 && d === 0) missed++;
     perNeed.push({ shelterId: n.shelterId, item: n.item, needed: n.needed, delivered: d });
   }
-  return { metPct: asked ? Math.round((met / asked) * 100) : 100, overDelivered: over, missed, wastedTrips: 0, tripsMade: 0, perNeed };
+  return { metPct: asked ? Math.round((met / asked) * 100) : 100, overDelivered: over, missed, wastedTrips: 0, tripsMade: 0, perNeed, kmRidden: 0, kmWasted: 0, steps: [] };
 }
 
 export function compareCoordination(snap: Snapshot, opts: { trips?: number; now: string; forecasts: Record<string, Forecast | undefined> }): Comparison {
@@ -82,6 +97,7 @@ export function compareCoordination(snap: Snapshot, opts: { trips?: number; now:
     return at(a).localeCompare(at(b)) || a.shelterId.localeCompare(b.shelterId);
   });
   const chatDelivered = new Map<NeedKey, number>();
+  const chatSteps: ReplayStep[] = [];
   let chatWasted = 0;
   let chatTrips = 0;
   for (const b of trips) {
@@ -90,27 +106,36 @@ export function compareCoordination(snap: Snapshot, opts: { trips?: number; now:
     const go = seen.reduce((best, n) => (km(b, n.shelterId) < km(b, best.shelterId) ? n : best));
     const k: NeedKey = `${go.shelterId}#${go.item}`;
     const before = chatDelivered.get(k) ?? 0;
-    if (before >= go.needed) chatWasted++;
+    const wasted = before >= go.needed;
+    if (wasted) chatWasted++;
     chatDelivered.set(k, before + b.qty);
     chatTrips++;
+    chatSteps.push({ bundleId: b.id, item: b.item, qty: b.qty, shelterId: go.shelterId, km: km(b, go.shelterId), wasted });
   }
 
   // ---- Razai: best open run by priority, reserved on claim (never more than a shelter still needs)
   const ranked = rankNeeds({ shelters: snap.shelters, needs: snap.needs, points: snap.points, now: opts.now, forecasts: opts.forecasts });
   const order = new Map(ranked.map((r, i) => [`${r.shelterId}#${r.item}`, i]));
   const razaiDelivered = new Map<NeedKey, number>();
+  const razaiSteps: ReplayStep[] = [];
   let razaiTrips = 0;
   for (const b of trips) {
     const open = [...needs.entries()]
       .filter(([k, n]) => n.item === b.item && n.needed - (razaiDelivered.get(k) ?? 0) >= b.qty)
       .sort(([a], [c]) => (order.get(a) ?? 99) - (order.get(c) ?? 99));
     const pick = open[0];
-    if (!pick) continue; // no open need fits: the bundle stays at the desk for tomorrow
+    if (!pick) {
+      // No open need fits: the bundle stays at the desk for tomorrow.
+      razaiSteps.push({ bundleId: b.id, item: b.item, qty: b.qty, km: 0, wasted: false });
+      continue;
+    }
     razaiDelivered.set(pick[0], (razaiDelivered.get(pick[0]) ?? 0) + b.qty);
     razaiTrips++;
+    razaiSteps.push({ bundleId: b.id, item: b.item, qty: b.qty, shelterId: pick[1].shelterId, km: km(b, pick[1].shelterId), wasted: false });
   }
 
-  const chat = { ...score(needs, chatDelivered), wastedTrips: chatWasted, tripsMade: chatTrips };
-  const razai = { ...score(needs, razaiDelivered), tripsMade: razaiTrips };
+  const totalKm = (xs: ReplayStep[], onlyWasted = false) => Math.round(xs.filter((x) => !onlyWasted || x.wasted).reduce((t, x) => t + x.km, 0) * 10) / 10;
+  const chat = { ...score(needs, chatDelivered), wastedTrips: chatWasted, tripsMade: chatTrips, steps: chatSteps, kmRidden: totalKm(chatSteps), kmWasted: totalKm(chatSteps, true) };
+  const razai = { ...score(needs, razaiDelivered), tripsMade: razaiTrips, steps: razaiSteps, kmRidden: totalKm(razaiSteps), kmWasted: 0 };
   return { trips: trips.length, chat, razai };
 }
