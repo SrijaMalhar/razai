@@ -33,6 +33,11 @@ function useIntentId() {
   };
 }
 
+/** Turn-by-turn directions in the phone's map app. Only a public place's coordinates go in the link. */
+function directions(place?: { lat: number; lng: number }): string | undefined {
+  return place ? `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}` : undefined;
+}
+
 export function Volunteer() {
   const { t, qty, reason, message } = useLang();
   const [from, setFrom] = useState<{ lat: number; lng: number }>();
@@ -89,6 +94,12 @@ export function Volunteer() {
   if (!data) return null;
   const shelterName = (id?: string) => data.shelters.find((s) => s.id === id)?.name ?? id;
   const pointName = (id?: string) => data.points.find((p) => p.id === id)?.name ?? id;
+  const go = (url?: string, what?: string) =>
+    url && (
+      <a className="btn ghost small directions" href={url} target="_blank" rel="noopener noreferrer" aria-label={t(`Directions to ${what}`, `${what} का रास्ता`)}>
+        {t('Directions', 'रास्ता देखें')}
+      </a>
+    );
   const a = data.active;
   const waiting = (op: string) => !!a && outbox.items.some((i) => i.status === 'pending' && i.op === op && i.input.bundleId === a.id);
   const pickedUpHere = !!a && a.state === 'RESERVED' && waiting('pickup');
@@ -157,7 +168,11 @@ export function Volunteer() {
           <div className="body col" style={{ gap: 14 }}>
             <div className="leg">
               <span className="dot from" />
-              <div><b>{t(`Pick up ${a.id}`, `${a.id} उठाएँ`)}</b><div className="muted">{t(`${qty(a.item, a.qty)} at ${pointName(a.pointId)}`, `${qty(a.item, a.qty)}, ${pointName(a.pointId)} से`)}</div></div>
+              <div>
+                <b>{t(`Pick up ${a.id}`, `${a.id} उठाएँ`)}</b>
+                <div className="muted">{t(`${qty(a.item, a.qty)} at ${pointName(a.pointId)}`, `${qty(a.item, a.qty)}, ${pointName(a.pointId)} से`)}</div>
+                {go(directions(data.points.find((p) => p.id === a.pointId)), pointName(a.pointId))}
+              </div>
               <span className="line" />
               <span />
               <span className="dot to" />
@@ -175,7 +190,7 @@ export function Volunteer() {
               <>
                 {canScan() && <button className="btn big" onClick={() => setScanning(true)}>{t("Scan the bundle's QR label", 'बंडल का QR लेबल स्कैन करें')}</button>}
                 <form className="row" onSubmit={(e) => { e.preventDefault(); void act('pickup', 'pickup', { bundleId: a.id, scannedId: label }, ...pickupText(a.id)); }}>
-                  <input className="grow" style={{ minHeight: 44, minWidth: 0, borderRadius: 10, border: '1px solid var(--line)', padding: '0 10px' }} placeholder={t('Or type the label on the bundle', 'या बंडल पर लिखा लेबल टाइप करें')} value={label} onChange={(e) => setLabel(e.target.value)} />
+                  <input className="grow" style={{ minHeight: 44, minWidth: 0, borderRadius: 10, border: '1px solid var(--line)', padding: '0 10px' }} placeholder={t("Or type the bag's label", 'या बैग का लेबल लिखें')} autoCapitalize="characters" autoComplete="off" value={label} onChange={(e) => setLabel(e.target.value)} />
                   <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} disabled={!label || busy === 'pickup'}>{t('Picked up', 'उठा लिया')}</button>
                 </form>
               </>
@@ -193,6 +208,7 @@ export function Volunteer() {
             <div style={{ color: '#d6dfeb' }}>{qty(a.item, a.qty)} · {t('bundle', 'बंडल')} {a.id}</div>
           </div>
           <form className="body col" style={{ gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act('verify', 'verify', { bundleId: a.id, code }, t(`Delivered and verified: ${qty(a.item, a.qty)} at ${shelterName(a.shelterId)}. Thank you.`, `पहुँच गया और पक्का हुआ: ${qty(a.item, a.qty)}, ${shelterName(a.shelterId)} में। धन्यवाद।`), { label: t(`Delivered ${a.id} to ${shelterName(a.shelterId)}`, `${a.id} ${shelterName(a.shelterId)} में पहुँचाया`), flash: t('No signal. The code is saved on this phone and gets checked when it syncs.', 'सिग्नल नहीं है। कोड इस फ़ोन में सेव है, सिंक होने पर जाँचा जाएगा।') }); }}>
+            {go(directions(data.shelters.find((x) => x.id === a.shelterId)), shelterName(a.shelterId))}
             <label className="muted" htmlFor="code">{t('Ask the caretaker for the 4-digit code on their screen', 'केयरटेकर से उनकी स्क्रीन पर दिखा 4 अंकों का कोड पूछें')}</label>
             <input id="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="····" />
             <button className="btn big warm" disabled={code.length !== 4 || busy === 'verify'}>{busy === 'verify' ? t('Checking…', 'जाँच रहे हैं…') : t('Confirm delivery', 'डिलीवरी पक्की करें')}</button>
@@ -250,7 +266,8 @@ export function Volunteer() {
                   <span className="dot to" />
                   <div><b>{shelterName(o.shelterId)}</b><div className="muted">{t(`${o.km} km in all`, `कुल ${o.km} किमी`)}</div></div>
                 </div>
-                <ul className="reasons">{o.priority.reasons.slice(0, 3).map((r) => <li key={r}>{reason(r)}</li>)}</ul>
+                {/* The ride length is already on the card ("1.7 km in all"), so it isn't repeated as a reason. */}
+                <ul className="reasons">{o.priority.reasons.filter((r) => !/ km ride$/.test(r)).slice(0, 3).map((r) => <li key={r}>{reason(r)}</li>)}</ul>
                 <button
                   className={`btn big ${i === 0 ? 'warm' : ''}`}
                   disabled={!!busy || offline}
