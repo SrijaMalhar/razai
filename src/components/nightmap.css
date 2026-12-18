@@ -50,3 +50,5 @@
 .nm-rider rect { fill: var(--raat-2); stroke: var(--seam); }
 .nm-rider text { fill: var(--dim); font-size: 12.5px; }
 .nm-rider .nm-who { fill: var(--kapas); font-weight: 700; }
+.nightmap.compact .nm-sub, .nightmap.compact .nm-desk-name { display: none; }
+.nightmap.compact .nm-name { font-size: 17px; }

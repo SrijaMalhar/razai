@@ -149,7 +149,11 @@ export function NightMap(props: NightMapProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const { W, H } = size;
+  // On a phone the map is narrow: lay it out on a wider canvas and scale it down, so places never overlap.
+  const VW = 600;
+  const compact = size.W < VW;
+  const W = compact ? VW : size.W;
+  const H = compact ? Math.round((size.H * VW) / size.W) : size.H;
   const placeKey = [...shelters, ...points].map((p) => `${p.id}:${p.lat},${p.lng}`).join('|');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { at, river } = useMemo(() => layout([...shelters, ...points], W, H), [placeKey, W, H]);
@@ -197,7 +201,7 @@ export function NightMap(props: NightMapProps) {
 
   return (
     <div className="nightmap-box" ref={box}>
-    <svg className="nightmap" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Night map. ${summary}`} preserveAspectRatio="xMidYMid meet">
+    <svg className={`nightmap ${compact ? 'compact' : ''}`} width={size.W} height={size.H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Night map. ${summary}`} preserveAspectRatio="xMidYMid meet">
       <defs>
         <pattern id="nm-quilt" width="46" height="46" patternUnits="userSpaceOnUse">
           <path d="M0 23H46M23 0V46" stroke="#22305a" strokeWidth="1" strokeDasharray="3 4" />
