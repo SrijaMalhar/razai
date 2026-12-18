@@ -70,6 +70,9 @@ export interface Volunteer {
   driveId: string;
   name: string;
   activeBundleId?: string;
+  /** False once the volunteer says they can't ride now. Missing means available. */
+  available?: boolean;
+  availableChangedAt?: string;
   seeded: boolean;
 }
 

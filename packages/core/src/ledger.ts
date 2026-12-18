@@ -135,6 +135,30 @@ export class Ledger {
     return point;
   }
 
+  async volunteer(id: string): Promise<Volunteer | undefined> {
+    return this.get<Volunteer>(K.volunteer(id));
+  }
+
+  /** A volunteer says whether they can ride now. Going off needs no run in hand, so nothing is left stranded. */
+  async setAvailable(volunteerId: string, available: boolean): Promise<Volunteer> {
+    try {
+      const res = await this.doc.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: K.volunteer(volunteerId),
+          UpdateExpression: 'SET available = :a, availableChangedAt = :now',
+          ConditionExpression: available ? 'attribute_exists(PK)' : 'attribute_exists(PK) AND attribute_not_exists(activeBundleId)',
+          ExpressionAttributeValues: { ':a': available, ':now': this.now() },
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      return strip<Volunteer>(res.Attributes ?? {});
+    } catch (e) {
+      if (isConditionalFail(e)) throw new RazaiError('VOLUNTEER_BUSY', 'Finish or give back your run before going off for the night.');
+      throw e;
+    }
+  }
+
   async putVolunteer(v: Omit<Volunteer, 'driveId' | 'activeBundleId'>): Promise<Volunteer> {
     const volunteer: Volunteer = { ...v, driveId: this.driveId };
     await this.doc.send(
@@ -148,7 +172,6 @@ export class Ledger {
     return volunteer;
   }
 
-  /** Create the volunteer record on first use; never touches an existing one. */
   /**
    * For the rush test's side-by-side only: the same taps, done the way a simple app does it. Read the bundle,
    * and if it looks free, write yourself in with no condition. Runs on throwaway copies under their own key
@@ -184,6 +207,7 @@ export class Ledger {
     return told;
   }
 
+  /** Create the volunteer record on first use; never touches an existing one. */
   async ensureVolunteer(id: string, name: string): Promise<void> {
     try {
       await this.doc.send(
