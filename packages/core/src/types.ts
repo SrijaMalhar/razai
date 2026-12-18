@@ -136,6 +136,8 @@ export interface Incoming {
   code: string;
   state: BundleState;
   createdAt: string;
+  /** Set at pickup: when the volunteer should arrive, from the road-distance estimate at scooter speed. */
+  etaAt?: string;
 }
 
 export interface RedirectSuggestion {

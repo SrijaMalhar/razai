@@ -631,7 +631,10 @@ export class Ledger {
     const shelter = await this.mustGet<Shelter>(K.shelter(bundle.shelterId!), 'Shelter');
     const point = await this.mustGet<CollectionPoint>(K.point(bundle.pointId), 'Collection point');
     const now = this.now();
-    const expectedBy = this.plusMinutes(rideMinutes(roadKmEstimate(point, shelter)) + 20);
+    const ride = rideMinutes(roadKmEstimate(point, shelter));
+    // The caretaker sees the estimate; the coordinator is only asked to check in 20 minutes after it.
+    const etaAt = this.plusMinutes(ride);
+    const expectedBy = this.plusMinutes(ride + 20);
     const updated: Bundle = { ...bundle, state: 'IN_TRANSIT', pickedUpAt: now, expectedBy, holdExpiresAt: undefined, version: bundle.version + 1 };
     try {
       await this.transact(
@@ -657,7 +660,7 @@ export class Ledger {
             },
             onConditionFail: 'BAD_STATE',
           },
-          this.incomingState(bundle.shelterId!, bundle.id, 'IN_TRANSIT'),
+          this.incomingState(bundle.shelterId!, bundle.id, 'IN_TRANSIT', etaAt),
           this.eventPart({ type: 'PICKED_UP', actor: args.volunteerId, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
         ],
         { key: `pickup:${args.requestId}`, result: publicBundle(updated) },
@@ -1235,17 +1238,17 @@ export class Ledger {
     };
   }
 
-  private incomingState(shelterId: string, bundleId: string, state: string): TxPart {
+  private incomingState(shelterId: string, bundleId: string, state: string, etaAt?: string): TxPart {
     return {
       label: 'incoming',
       item: {
         Update: {
           TableName: this.table,
           Key: K.incoming(shelterId, bundleId),
-          UpdateExpression: 'SET #state = :s',
+          UpdateExpression: etaAt ? 'SET #state = :s, etaAt = :eta' : 'SET #state = :s',
           ConditionExpression: 'attribute_exists(PK)',
           ExpressionAttributeNames: { '#state': 'state' },
-          ExpressionAttributeValues: { ':s': state },
+          ExpressionAttributeValues: etaAt ? { ':s': state, ':eta': etaAt } : { ':s': state },
         },
       },
       onConditionFail: 'STALE_WRITE',
