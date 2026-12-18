@@ -516,3 +516,5 @@ ol.steps time { color: var(--faint); min-width: 64px; font-variant-numeric: tabu
 .score-ring b { position: relative; z-index: 1; font-size: 18px; font-weight: 800; }
 .score-ring.medium { background: conic-gradient(var(--haldi) 0 var(--p), rgba(255, 255, 255, 0.12) var(--p) 100%); }
 .notice.taken { background: #fbefd6; color: #5b4a24; border: 1.5px dashed var(--haldi); font-weight: 600; }
+.care-head { display: flex; gap: 14px; align-items: center; }
+.care-head .gauge text { font-size: 11px; }
