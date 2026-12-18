@@ -1,6 +1,6 @@
 import type { Bundle, CollectionPoint, Item, Need, Shelter } from './types.js';
 import { ITEM_LABEL } from './types.js';
-import { roadKmEstimate } from './geo.js';
+import { roadKm, roadKmEstimate } from './geo.js';
 
 /**
  * Explainable priority. Every score is a sum of named parts with fixed weights,
@@ -185,7 +185,7 @@ export function suggestRuns(args: {
       const shelter = shelterById.get(need.shelterId);
       if (!shelter) continue;
       const toPoint = args.from ? roadKmEstimate(args.from, point) : 0;
-      const km = toPoint + roadKmEstimate(point, shelter);
+      const km = toPoint + roadKm(point, shelter);
       const priority = scoreNeed({ shelter, need, now, forecast: forecasts[shelter.id], distanceKm: km });
       options.push({ bundleId: b.id, pointId: point.id, shelterId: shelter.id, item: b.item, qty: b.qty, km: priority.distanceKm ?? km, priority });
     }
@@ -220,7 +220,7 @@ export function rankNeeds(args: {
     if (!shelter) continue;
     // Distance from the nearest collection point, so the ranking is about the shelter, not one volunteer.
     const nearest = args.points.length
-      ? Math.min(...args.points.map((p) => roadKmEstimate(p, shelter)))
+      ? Math.min(...args.points.map((p) => roadKm(p, shelter)))
       : undefined;
     out.push(scoreNeed({ shelter, need, now: args.now, forecast: args.forecasts[shelter.id], distanceKm: nearest }));
   }

@@ -13,7 +13,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { RazaiError, type RazaiErrorCode } from './errors.js';
 import { GSI1, K, strip } from './keys.js';
 import { hashCode, newDeliveryCode, shortId } from './codes.js';
-import { roadKmEstimate, rideMinutes } from './geo.js';
+import { roadKm, roadKmEstimate, roadMinutes } from './geo.js';
 import { scoreNeed, type Forecast } from './priority.js';
 import type {
   Bundle,
@@ -631,7 +631,7 @@ export class Ledger {
     const shelter = await this.mustGet<Shelter>(K.shelter(bundle.shelterId!), 'Shelter');
     const point = await this.mustGet<CollectionPoint>(K.point(bundle.pointId), 'Collection point');
     const now = this.now();
-    const ride = rideMinutes(roadKmEstimate(point, shelter));
+    const ride = roadMinutes(point, shelter);
     // The caretaker sees the estimate; the coordinator is only asked to check in 20 minutes after it.
     const etaAt = this.plusMinutes(ride);
     const expectedBy = this.plusMinutes(ride + 20);
@@ -825,7 +825,7 @@ export class Ledger {
         const shelter = shelterById.get(n.shelterId);
         if (!shelter) continue;
         const kmFromPlanned = roadKmEstimate(from, shelter);
-        const extraKm = point ? roadKmEstimate(point, shelter) - roadKmEstimate(point, from) : kmFromPlanned;
+        const extraKm = point ? roadKm(point, shelter) - roadKm(point, from) : kmFromPlanned;
         const p = scoreNeed({ shelter, need: n, now, forecast: forecasts[shelter.id], distanceKm: Math.max(0, kmFromPlanned) });
         if (!best || p.score > best.score) best = { shelter, score: p.score, extraKm, reasons: p.reasons };
       }

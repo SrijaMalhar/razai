@@ -6,7 +6,7 @@
  *  - Razai: each volunteer takes the best run still open; a run is reserved the moment it is claimed.
  * This is a model of the group-chat behaviour, not a measurement, and the app labels it that way.
  */
-import { roadKmEstimate } from './geo.js';
+import { roadKm } from './geo.js';
 import { rankNeeds, type Forecast } from './priority.js';
 import type { Bundle, Item, Snapshot } from './types.js';
 
@@ -73,7 +73,7 @@ export function compareCoordination(snap: Snapshot, opts: { trips?: number; now:
   const km = (b: Bundle, shelterId: string) => {
     const p = pointById.get(b.pointId);
     const s = shelterById.get(shelterId);
-    return p && s ? roadKmEstimate(p, s) : 99;
+    return p && s ? roadKm(p, s) : 99;
   };
 
   // ---- group chat: requests in the order they were posted; each volunteer sees the last two for their item
