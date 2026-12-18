@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OpenMeteoForecasts, tonightsLow } from '../src/forecast.js';
+import { currentTempC, OpenMeteoForecasts, tonightsLow } from '../src/forecast.js';
 
 const hours = (start: string, temps: number[]) => ({
   hourly: {
@@ -23,5 +23,19 @@ describe('tonight\'s low', () => {
     const provider = new OpenMeteoForecasts({ fetchImpl: (async () => { throw new Error('offline'); }) as typeof fetch });
     const out = await provider.get([{ id: 'S1', driveId: 'd', name: 'x', area: 'x', lat: 28.5, lng: 77.2, capacity: 1, occupancy: 1, hasChildren: false, hasElderly: false, seeded: true }]);
     expect(out.S1).toBeUndefined();
+  });
+});
+
+describe('temperature right now, for the receipt', () => {
+  it('reads Open-Meteo and rounds to a whole degree', async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ current: { temperature_2m: 5.4 } }))) as typeof fetch;
+    expect(await currentTempC(28.67, 77.23, { fetchImpl })).toBe(5);
+  });
+
+  it('returns nothing when the API fails or answers oddly', async () => {
+    const down = (async () => { throw new Error('offline'); }) as typeof fetch;
+    const odd = (async () => new Response(JSON.stringify({ current: {} }))) as typeof fetch;
+    expect(await currentTempC(28.67, 77.23, { fetchImpl: down })).toBeUndefined();
+    expect(await currentTempC(28.67, 77.23, { fetchImpl: odd })).toBeUndefined();
   });
 });
