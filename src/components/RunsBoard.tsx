@@ -8,8 +8,8 @@ const STATE: Record<string, string> = { RESERVED: 'Going to pick up', IN_TRANSIT
 const mins = (m?: number) => (m === undefined ? '–' : m < 1 ? 'under 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 
 /** Who is responsible for each delivery right now, how long deliveries are taking, and any bundle's full history. */
-export function RunsBoard({ snapshot }: { snapshot: Snapshot }) {
-  const [open, setOpen] = useState<string>();
+export function RunsBoard({ snapshot, openBundle }: { snapshot: Snapshot; openBundle?: string }) {
+  const [open, setOpen] = useState<string | undefined>(openBundle);
   const [lookup, setLookup] = useState('');
   const runs = activeRuns(snapshot, new Date().toISOString());
   const times = deliveryTimes(snapshot.bundles);

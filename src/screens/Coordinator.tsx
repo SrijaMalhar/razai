@@ -18,6 +18,7 @@ import { EventFeed } from '../components/EventFeed';
 import { IntakeForm } from '../components/IntakeForm';
 import { ReprintLabels } from '../components/ReprintLabels';
 import { RunsBoard } from '../components/RunsBoard';
+import { SealCheck } from '../components/SealCheck';
 import { ShelterNeeds } from '../components/ShelterNeeds';
 
 export interface Dashboard {
@@ -53,6 +54,8 @@ const TABS: [Tab, string][] = [
 export function Coordinator() {
   const { data, error, loading } = useLive<Dashboard>('dashboard');
   const [tab, setTab] = useState<Tab>('watch');
+  // A bundle whose seal check failed, opened in the Runs tab's history view.
+  const [suspect, setSuspect] = useState<string>();
   const [focus, setFocus] = useState<string>();
   const [streets, setStreets] = useState(false);
   if (loading && !data) return <div className="empty">Loading the drive…</div>;
@@ -63,7 +66,17 @@ export function Coordinator() {
   return (
     <div className="coord">
       <div className="coord-head">
-        <LedgerStrip balance={data.balance} />
+        <LedgerStrip
+          balance={data.balance}
+          extra={
+            <SealCheck
+              onOpenBundle={(id) => {
+                setSuspect(id);
+                setTab('runs');
+              }}
+            />
+          }
+        />
         <ColdCurve forecasts={data.forecasts} />
       </div>
       <aside className="pane">
@@ -123,7 +136,7 @@ export function Coordinator() {
             </div>
           </>
         ) : tab === 'runs' ? (
-          <RunsBoard snapshot={s} />
+          <RunsBoard key={suspect} snapshot={s} openBundle={suspect} />
         ) : tab === 'shelters' ? (
           <div className="card">
             <div className="section-title">Update a shelter's needs</div>
