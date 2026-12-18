@@ -7,6 +7,7 @@ Winter relief that reaches the right shelter.</p>
 
 <p align="center"><a href="https://main.d243ocix5njrac.amplifyapp.com">Live on AWS</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/demo">Watch a drive night</a> ·
+<a href="https://main.d243ocix5njrac.amplifyapp.com/#/track/D-DEMO-2026">Follow a donation</a> ·
 <a href="#how-a-bundle-moves">How it works</a> ·
 <a href="#built-on-aws">Architecture</a> ·
 <a href="#run-it-locally">Run it locally</a></p>
@@ -33,6 +34,16 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 | One transaction, one winner. The other phone is told who got there first and shown the next best run. | The volunteer already carrying blankets is offered a better shelter. Nothing moves until they tap *Go there instead*. |
 
 Recorded in local mode on the seeded demo drive.
+
+## Where did my donation go?
+
+<img src="docs/media/shots/donor-page.png" alt="The donor page for demo donation D-DEMO-2026: 30 of the 60 blankets have reached a shelter. Six patches, three filled in for bundles Kashmere Gate and Yamuna Pushta confirmed, two stitched for bundles on the way, one empty for the bundle still at the gurudwara desk">
+
+When the desk logs a donation, Razai gives it a code like `D-7KQ2-M9XA` and shows a QR the donor can scan on the spot.
+The donor page (`#/track/<code>`, no sign-in) draws the donation as a small quilt, one patch per bundle, and a patch fills in
+only when a shelter confirms it. It names the shelter, never the volunteer who carried it or the caretaker who received it.
+Codes are 8 characters from 31, so nobody finds someone else's donation by guessing. In the cloud the lookup is its own
+read-only Lambda behind a function URL, so the public page never touches the signed-in API.
 
 ## Screens
 
@@ -175,13 +186,14 @@ flowchart LR
 | --- | --- |
 | Sign-in, roles (coordinator, volunteer, caretaker) | Amazon Cognito |
 | API and live updates to every open screen | AWS AppSync (GraphQL query, mutation, subscription) |
-| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire`, `razai-telegram`, `razai-voice` |
+| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire`, `razai-telegram`, `razai-voice`, `razai-track` |
 | Ledger, transactions, change feed | Amazon DynamoDB with transactions and Streams |
 | 20-minute hold timers | Amazon EventBridge Scheduler (one schedule per claim, plus a 5-minute sweep) |
 | Donor receipts | Amazon SNS email |
 | Road distances and scooter ride times | Amazon Location Service (Routes): one route matrix from every collection point to every shelter, kept 6 hours. If it can't be reached, distances fall back to an estimate and the dashboard says so |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
+| Donor page lookup, no sign-in | Lambda function URL on `razai-track`: GET only, read-only access to the table |
 | Monitoring | Amazon CloudWatch: one dashboard (claims won and lost, claim time p50 and p99, deliveries confirmed, Lambda errors, DynamoDB transaction conflicts, stream lag), fed by Embedded Metric Format log lines from the API. `npm run check:cloud` prints its link |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |
 
@@ -193,7 +205,7 @@ and runs unchanged in Lambda, in tests, and in local mode.
 | Path | What it is |
 | --- | --- |
 | [`packages/core`](packages/core) | The ledger, priority, redirects, voice parsing, rush test and group chat model, with their tests |
-| [`amplify/`](amplify/) | The AWS backend: auth, data schema, the five Lambda functions, and `backend.ts` for everything else |
+| [`amplify/`](amplify/) | The AWS backend: auth, data schema, the six Lambda functions, and `backend.ts` for everything else |
 | [`src/`](src/) | The React web app: coordinator, volunteer and caretaker screens |
 | [`pwa/sw.js`](pwa/sw.js) | The service worker that lets the app open with no signal (its file list is filled in by `vite.config.ts`) |
 | [`packages/local`](packages/local) | A small HTTP server that runs the same core against DynamoDB Local, for development |
@@ -286,14 +298,15 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-60 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
-12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
+65 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
 Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
 screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow and the volunteer alerts end to end against local stand-ins.
 
 ## What is real and what is demo
 
 - Shelters, needs and bundles in the demo drive are made up and marked **Demo data** in the app.
+  So is the demo donation `D-DEMO-2026` on the donor page.
   They are not reports from real shelters.
 - "Seeded forecast" next to the weather means the local run used fixed lows instead of Open-Meteo.
 - No NGO partnership, delivery count or impact figure in this repository is real unless it says where it came from.
