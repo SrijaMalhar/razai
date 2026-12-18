@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250" width="800" height="250" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="13" fill="#142235">
+  <title>Legend: map symbols, bundle states and the tags on each shelter</title>
+  <rect width="800" height="250" rx="14" fill="#f4f7fb"/>
+  <text x="24" y="34" font-weight="700" font-size="12" fill="#4a5a70" letter-spacing=".08em">ON THE MAP</text>
+  <rect x="24" y="50" width="22" height="22" rx="5" fill="#0f1b2d"/><text x="35" y="65" font-size="9" fill="#fff" font-weight="700" text-anchor="middle">60</text><text x="56" y="66">Collection point: number = items ready</text>
+  <circle cx="35" cy="96" r="11" fill="#c43d3d"/><text x="31" y="100" font-size="9" fill="#fff" font-weight="700">73</text><text x="56" y="100">Shelter, high priority (score shown)</text>
+  <circle cx="35" cy="126" r="11" fill="#b7791f"/><text x="56" y="130">Shelter, medium priority</text>
+  <circle cx="35" cy="156" r="11" fill="#23845a"/><text x="30" y="160" font-size="10" fill="#fff" font-weight="700">✓</text><text x="56" y="160">Shelter with nothing missing</text>
+  <circle cx="35" cy="186" r="11" fill="#9fb3c9" stroke="#dce8f5" stroke-width="5"/><text x="56" y="190">Frosted: need not confirmed for 3 h</text>
+  <line x1="24" y1="216" x2="46" y2="216" stroke="#2f6fae" stroke-width="4" stroke-dasharray="6 5"/><text x="56" y="220">Reserved run</text>
+  <line x1="170" y1="216" x2="192" y2="216" stroke="#d98a1f" stroke-width="4"/><text x="202" y="220">On the way</text>
+
+  <text x="330" y="34" font-weight="700" font-size="12" fill="#4a5a70" letter-spacing=".08em">BUNDLE STATES (the stock strip)</text>
+  <g font-size="12.5">
+    <rect x="330" y="50" width="104" height="26" rx="13" fill="#fff" stroke="#e2e8f0"/><text x="382" y="67" text-anchor="middle">AVAILABLE</text>
+    <text x="448" y="67">at a desk, anyone can claim it</text>
+    <rect x="330" y="84" width="104" height="26" rx="13" fill="#e6f0fa"/><text x="382" y="101" text-anchor="middle" fill="#2f6fae">RESERVED</text>
+    <text x="448" y="101">one volunteer, 20-minute hold</text>
+    <rect x="330" y="118" width="104" height="26" rx="13" fill="#fdf3e4"/><text x="382" y="135" text-anchor="middle" fill="#b7791f">IN_TRANSIT</text>
+    <text x="448" y="135">QR scanned, on the road</text>
+    <rect x="330" y="152" width="104" height="26" rx="13" fill="#fdf2dc"/><text x="382" y="169" text-anchor="middle" fill="#8a5a12">HANDED_OVER</text>
+    <text x="448" y="169">left without a code, caretaker confirms later</text>
+    <rect x="330" y="186" width="104" height="26" rx="13" fill="#e3f4ec"/><text x="382" y="203" text-anchor="middle" fill="#23845a">VERIFIED</text>
+    <text x="448" y="203">shelter confirmed. Only this counts as delivered</text>
+  </g>
+  <text x="330" y="236" font-size="11.5" fill="#4a5a70">Donated = Available + Reserved + On the way + Handed over + Verified</text>
+</svg>

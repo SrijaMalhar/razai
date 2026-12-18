@@ -95,6 +95,18 @@ Only **VERIFIED** counts as delivered. A redirect changes where a RESERVED or IN
 
 Razai stores nothing about the people staying in shelters. It tracks shelters, needs and bundles only.
 
+## Legend
+
+<img src="docs/media/legend.svg" alt="Map: dark square collection point with items ready; shelter circles red high, amber medium, green met, pale frosted when not confirmed for 3 hours; dashed blue reserved run; solid amber on the way. Bundle states: AVAILABLE, RESERVED (20-minute hold), IN_TRANSIT, HANDED_OVER, VERIFIED.">
+
+| Tag | Meaning |
+|---|---|
+| **High priority** / **Medium** | From the shelter's score: shortage, tonight's low, children or elderly residents, how full it is, distance, freshness. |
+| **Verified need** | The caretaker confirmed this number in the last 3 hours. |
+| **Needs reconfirmation** | Older than 3 hours. It frosts over and counts for less until someone taps *Still accurate*. |
+| **Demo data** | Seeded for the demo drive. Real records never carry it. |
+| **Local mode** / **Live on AWS** | Which backend the screen is talking to. Local mode never claims to be AWS. |
+
 ## Under the hood
 
 **Two phones, one bundle.** The claim is a single DynamoDB transaction with three conditions. Whoever's write lands
