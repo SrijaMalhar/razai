@@ -488,3 +488,27 @@ ol.steps time { color: var(--faint); min-width: 64px; font-variant-numeric: tabu
 /* ---------- volunteer availability */
 .card.off { display: flex; flex-direction: column; gap: 10px; }
 .btn.going-home { align-self: center; margin-top: 4px; }
+
+/* ---------- the volunteer's own run, as a thread */
+.ride-thread { margin: 0; }
+.ride-thread svg { display: block; overflow: visible; }
+.rt-line { fill: none; stroke: var(--haldi); stroke-width: 3; stroke-dasharray: 9 6; stroke-linecap: round; animation: nm-stitch 1.4s linear infinite; }
+@keyframes nm-stitch { to { stroke-dashoffset: -15; } }
+.rt-desk { fill: var(--neel); }
+.rt-shelter { fill: #fff; stroke: var(--madder); stroke-width: 5; stroke-dasharray: 4 3; }
+.rt-score { font-size: 11px; font-weight: 800; fill: #a3313a; font-family: var(--font); }
+.rt-me { fill: var(--haldi); stroke: #fff; stroke-width: 2; }
+.rt-glow { fill: var(--haldi); opacity: 0.25; }
+.ride-thread figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: #6a7598; margin-top: 2px; }
+.ride-thread figcaption span:last-child { text-align: right; }
+.ride-thread figcaption b { color: var(--raat); white-space: nowrap; }
+.run .head .ride-thread figcaption { color: var(--dim); }
+.run .head .ride-thread figcaption b { color: var(--kapas); }
+.run .head .rt-desk { fill: var(--kapas); }
+.score-ring {
+  width: 54px; height: 54px; flex: none; border-radius: 50%; display: grid; place-items: center; position: relative;
+  background: conic-gradient(var(--madder) 0 var(--p), rgba(255, 255, 255, 0.12) var(--p) 100%);
+}
+.score-ring::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--neel); }
+.score-ring b { position: relative; z-index: 1; font-size: 18px; font-weight: 800; }
+.score-ring.medium { background: conic-gradient(var(--haldi) 0 var(--p), rgba(255, 255, 255, 0.12) var(--p) 100%); }
