@@ -230,7 +230,8 @@ export class RazaiService {
       telegramLinkCode: {
         write: true,
         run: async (_input, caller) => {
-          requireRole(caller, 'caretaker');
+          // Caretakers send voice notes; volunteers get re-route and hold reminders.
+          if (caller.role !== 'caretaker' && caller.role !== 'volunteer') throw new RazaiError('INVALID_INPUT', 'Only caretakers and volunteers link Telegram');
           return L.createLinkCode(caller.userId);
         },
       },

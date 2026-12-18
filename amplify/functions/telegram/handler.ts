@@ -41,6 +41,9 @@ const lambda = new LambdaClient({ region: process.env.AWS_REGION ?? 'ap-south-1'
 const HOW_TO =
   'बोलकर बताइए क्या चाहिए, जैसे: “बीस और कंबल चाहिए”\nSay what you need, for example: “we need 20 more blankets”.\nYou will see the change and confirm it before anything updates.';
 
+const VOLUNTEER_LINKED =
+  'Linked. Razai will message you here if a shelter on your route no longer needs what you carry, and 5 minutes before a hold ends. You decide everything in the app.\nजुड़ गया। रास्ता बदलने का सुझाव और होल्ड खत्म होने से 5 मिनट पहले की याद यहाँ आएगी। फ़ैसला आप ऐप में करेंगे।';
+
 export const handler = async (event: UrlEvent) => {
   const { webhookSecret } = await botSecret();
   if (!webhookSecret || event.headers?.['x-telegram-bot-api-secret-token'] !== webhookSecret) {
@@ -68,12 +71,14 @@ async function route(u: Update) {
     if (!start[1]) return say(chatId, 'Open Razai, go to your shelter page and tap “Connect Telegram” to get your code.');
     const profile = await L.redeemLinkCode(start[1], chatId);
     if (!profile) return say(chatId, 'That code has expired or was already used. Get a new one from your shelter page.');
+    if (profile.role === 'volunteer') return say(chatId, VOLUNTEER_LINKED);
     const shelter = profile.shelterId ? await L.shelterName(profile.shelterId) : undefined;
     return say(chatId, `Linked to ${shelter ?? 'your account'}.\n\n${HOW_TO}`);
   }
 
   const caller = await L.profileForChat(chatId);
   if (!caller) return say(chatId, 'This chat is not linked yet. Open your shelter page in Razai and tap “Connect Telegram”.');
+  if (caller.role === 'volunteer') return say(chatId, VOLUNTEER_LINKED);
   if (caller.role !== 'caretaker' || !caller.shelterId) return say(chatId, 'Only shelter caretakers can update needs here.');
 
   const fileId = m.voice?.file_id ?? m.audio?.file_id;
