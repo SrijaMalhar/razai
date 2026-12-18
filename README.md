@@ -1,6 +1,14 @@
-# Razai
+<p align="center"><img src="docs/media/razzu.svg" width="150" alt="Razzu, a folded quilt wearing a QR label"></p>
 
-Winter relief that reaches the right shelter.
+<h1 align="center">Razai</h1>
+
+<p align="center"><b>Every blanket counted, claimed once, and confirmed at the shelter.</b><br>
+Winter relief that reaches the right shelter.</p>
+
+<p align="center"><a href="https://main.d243ocix5njrac.amplifyapp.com">Live on AWS</a> ·
+<a href="#how-a-bundle-moves">How it works</a> ·
+<a href="#built-on-aws">Architecture</a> ·
+<a href="#run-it-locally">Run it locally</a></p>
 
 Every December, blanket drives run on WhatsApp groups and spreadsheets. Two volunteers ride to the same shelter
 while another goes without. Nobody can say where 300 donated blankets actually ended up.
