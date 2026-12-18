@@ -12,6 +12,7 @@ import {
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { RazaiError, type RazaiErrorCode } from './errors.js';
 import { GSI1, K, strip } from './keys.js';
+import { CUSTODY_STEPS, sealOf, verifyCustody, type CustodyCheck } from './custody.js';
 import { hashCode, newDeliveryCode, newDonationCode, normalizeDonationCode, shortId } from './codes.js';
 import { roadKm, roadKmEstimate, roadMinutes } from './geo.js';
 import { scoreNeed, type Forecast } from './priority.js';
@@ -355,7 +356,7 @@ export class Ledger {
     };
     try {
       await this.transact(
-        [
+        this.sealed(bundle, [
           {
             label: 'bundle',
             item: {
@@ -407,7 +408,7 @@ export class Ledger {
                 },
               ]
             : []),
-        ],
+        ]),
         args.requestId ? { key: `logBundle:${args.requestId}`, result: bundle } : undefined,
       );
     } catch (e) {
@@ -471,6 +472,7 @@ export class Ledger {
     const shelterIds = [...new Set(bundles.map((b) => b.shelterId).filter((id): id is string => !!id))];
     const shelters = new Map((await Promise.all(shelterIds.map((id) => this.get<Shelter>(K.shelter(id))))).filter((s): s is Shelter => !!s).map((s) => [s.id, s.name]));
     const point = await this.get<CollectionPoint>(K.point(donation.pointId));
+    const custody = new Map((await Promise.all(bundles.map(async (b) => [b.id, verifyCustody(b, await this.bundleHistory(b.id))] as const))));
     const stage: Record<Bundle['state'], DonationStage> = {
       AVAILABLE: 'AT_DESK',
       RESERVED: 'CLAIMED',
@@ -491,6 +493,7 @@ export class Ledger {
         shelter: b.shelterId ? shelters.get(b.shelterId) : undefined,
         pickedUpAt: b.state === 'AVAILABLE' || b.state === 'RESERVED' ? undefined : b.pickedUpAt,
         deliveredAt: b.state === 'VERIFIED' ? b.verifiedAt : undefined,
+        custody: (({ steps, intact, seal, unsealed }) => ({ steps, intact, seal, unsealed }))(custody.get(b.id)!),
       })),
     };
   }
@@ -529,7 +532,7 @@ export class Ledger {
     const replay = await this.get<{ result: unknown }>(K.idem(`claim:${requestId}`));
     if (replay) return replay.result as { bundle: Bundle; shelterId: string; holdExpiresAt: string };
 
-    const bundle = await this.mustGet<Bundle>(K.bundle(bundleId), 'Bundle');
+    let bundle = await this.mustGet<Bundle>(K.bundle(bundleId), 'Bundle');
     const volunteer = await this.mustGet<Volunteer>(K.volunteer(volunteerId), 'Volunteer');
     await this.mustGet<Shelter>(K.shelter(shelterId), 'Shelter');
     if (bundle.state !== 'AVAILABLE') {
@@ -566,7 +569,7 @@ export class Ledger {
       };
       try {
         await this.transact(
-          [
+          this.sealed(bundle, [
             {
               label: 'bundle',
               item: {
@@ -630,7 +633,7 @@ export class Ledger {
               },
             },
             this.eventPart({ type: 'CLAIMED', actor: volunteerId, bundleId, shelterId, item: bundle.item, qty: bundle.qty }),
-          ],
+          ]),
           { key: `claim:${requestId}`, result },
         );
         await this.quietly(() => this.scheduler?.scheduleHoldExpiry(bundleId, holdExpiresAt));
@@ -644,6 +647,11 @@ export class Ledger {
         if (e instanceof ConflictRetry) throw new RazaiError('BUSY_RETRY', 'Lots of claims at once. Tap again.');
         if (e instanceof RazaiError && e.code === 'BUNDLE_TAKEN') {
           const current = (e.detail?.item as Bundle | undefined) ?? (await this.get<Bundle>(K.bundle(bundleId)));
+          // Free again, but its seal moved on (it was claimed and released since we read it): try once more.
+          if (current?.state === 'AVAILABLE' && attempt < this.maxConflictRetries) {
+            bundle = (await this.get<Bundle>(K.bundle(bundleId))) ?? bundle;
+            continue;
+          }
           throw new RazaiError('BUNDLE_TAKEN', current ? takenMessage(current) : 'Bundle was just taken', {
             holderId: current?.holderId,
             state: current?.state,
@@ -676,7 +684,7 @@ export class Ledger {
         throw new RazaiError('NOT_HOLDER', 'Only the volunteer holding this bundle can release it');
       }
       try {
-        await this.transact([
+        await this.transact(this.sealed(bundle, [
           {
             label: 'bundle',
             item: {
@@ -709,7 +717,7 @@ export class Ledger {
             item: bundle.item,
             qty: bundle.qty,
           }),
-        ]);
+        ]));
         if (args.reason === 'RELEASED') await this.quietly(() => this.scheduler?.cancelHoldExpiry(bundle.id));
         return true;
       } catch (e) {
@@ -792,7 +800,7 @@ export class Ledger {
     const updated: Bundle = { ...bundle, state: 'IN_TRANSIT', pickedUpAt: now, expectedBy, holdExpiresAt: undefined, version: bundle.version + 1 };
     try {
       await this.transact(
-        [
+        this.sealed(bundle, [
           {
             label: 'bundle',
             item: {
@@ -816,7 +824,7 @@ export class Ledger {
           },
           this.incomingState(bundle.shelterId!, bundle.id, 'IN_TRANSIT', etaAt),
           this.eventPart({ type: 'PICKED_UP', actor: args.volunteerId, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
-        ],
+        ]),
         { key: `pickup:${args.requestId}`, result: publicBundle(updated) },
       );
     } catch (e) {
@@ -863,7 +871,7 @@ export class Ledger {
     const updated: Bundle = { ...bundle, state: 'HANDED_OVER', handedOverAt: now, version: bundle.version + 1 };
     try {
       await this.transact(
-        [
+        this.sealed(bundle, [
           {
             label: 'bundle',
             item: {
@@ -881,7 +889,7 @@ export class Ledger {
           this.freeVolunteer(args.volunteerId, bundle.id),
           this.incomingState(bundle.shelterId!, bundle.id, 'HANDED_OVER'),
           this.eventPart({ type: 'HANDED_OVER', actor: args.volunteerId, bundleId: bundle.id, shelterId: bundle.shelterId, item: bundle.item, qty: bundle.qty }),
-        ],
+        ]),
         { key: `handover:${args.requestId}`, result: publicBundle(updated) },
       );
     } catch (e) {
@@ -929,7 +937,7 @@ export class Ledger {
     ];
     if (bundle.state === 'IN_TRANSIT' && bundle.holderId) parts.push(this.freeVolunteer(bundle.holderId, bundle.id));
     try {
-      await this.transact(parts, { key: idemKey, result: publicBundle(updated) });
+      await this.transact(this.sealed(bundle, parts), { key: idemKey, result: publicBundle(updated) });
     } catch (e) {
       if (e instanceof IdempotentReplay) return e.result as Bundle;
       if (e instanceof RazaiError && e.code === 'BAD_STATE') throw new RazaiError('BAD_STATE', 'Already verified');
@@ -1035,7 +1043,7 @@ export class Ledger {
     const updated: Bundle = { ...bundle, shelterId: suggestion.toShelterId, codeHash: code.hash, codeSalt: code.salt, codeAttempts: 0, version: bundle.version + 1 };
     try {
       await this.transact(
-        [
+        this.sealed(bundle, [
           {
             label: 'bundle',
             item: {
@@ -1132,7 +1140,7 @@ export class Ledger {
             qty: bundle.qty,
             detail: `from ${suggestion.fromShelterId}`,
           }),
-        ],
+        ]),
         { key: `redirect:${args.requestId}`, result: publicBundle(updated) },
       );
     } catch (e) {
@@ -1236,6 +1244,29 @@ export class Ledger {
       }),
     );
     return (res.Items ?? []).map((i) => strip<LedgerEvent>(i));
+  }
+
+  /** Check one bundle's chain of custody against the bundle as it stands. */
+  async custody(bundleId: string): Promise<CustodyCheck> {
+    const bundle = await this.mustGet<Bundle>(K.bundle(bundleId), 'Bundle');
+    return verifyCustody(bundle, await this.bundleHistory(bundleId));
+  }
+
+  /** Check every bundle in the drive. Reads each bundle's steps, ten at a time. */
+  async auditCustody(): Promise<{ bundles: number; steps: number; unsealed: number; broken: CustodyCheck[]; checkedAt: string }> {
+    const { bundles } = await this.snapshot();
+    const checks: CustodyCheck[] = [];
+    for (let i = 0; i < bundles.length; i += 10) {
+      const chunk = bundles.slice(i, i + 10);
+      checks.push(...(await Promise.all(chunk.map(async (b) => verifyCustody(b, await this.bundleHistory(b.id))))));
+    }
+    return {
+      bundles: checks.length,
+      steps: checks.reduce((n, c) => n + c.steps, 0),
+      unsealed: checks.filter((c) => c.unsealed).length,
+      broken: checks.filter((c) => !c.intact),
+      checkedAt: this.now(),
+    };
   }
 
   /** Runs heading to a shelter, with their one-time codes. Only the shelter's caretaker may call this. */
@@ -1417,6 +1448,34 @@ export class Ledger {
       },
       onConditionFail: 'STALE_WRITE',
     };
+  }
+
+  /**
+   * Seal the custody step in these parts onto the bundle's chain (see custody.ts): the step records the seal
+   * before it and its own; the bundle part stores the new seal and only applies if the bundle's seal is still
+   * the one we read. Parts without a custody step for this bundle pass through unchanged.
+   */
+  private sealed(bundle: Pick<Bundle, 'id' | 'seal'>, parts: TxPart[]): TxPart[] {
+    const bundlePart = parts.find((p) => p.label === 'bundle');
+    const eventPart = parts.find((p) => {
+      const it = p.item.Put?.Item as Partial<LedgerEvent> | undefined;
+      return p.label === 'event' && it?.bundleId === bundle.id && (CUSTODY_STEPS as readonly string[]).includes(it.type ?? '');
+    });
+    if (!bundlePart || !eventPart) return parts;
+    const step = eventPart.item.Put!.Item as LedgerEvent & Record<string, unknown>;
+    const prev = bundle.seal ?? '';
+    const seal = sealOf(prev, step);
+    step.prev = prev;
+    step.seal = seal;
+    if (bundlePart.item.Put) {
+      (bundlePart.item.Put.Item as Record<string, unknown>).seal = seal;
+    } else if (bundlePart.item.Update) {
+      const u = bundlePart.item.Update;
+      u.UpdateExpression = u.UpdateExpression!.replace(/^SET /, 'SET seal = :sealNext, ');
+      u.ConditionExpression = `(${u.ConditionExpression}) AND ${bundle.seal ? 'seal = :sealPrev' : 'attribute_not_exists(seal)'}`;
+      u.ExpressionAttributeValues = { ...u.ExpressionAttributeValues, ':sealNext': seal, ...(bundle.seal ? { ':sealPrev': bundle.seal } : {}) };
+    }
+    return parts;
   }
 
   private eventPart(e: Omit<LedgerEvent, 'id' | 'driveId' | 'at'>): TxPart {
