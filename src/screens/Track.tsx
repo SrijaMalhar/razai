@@ -116,6 +116,7 @@ export function Track({ code: initial, lookupUrl, onOpenApp }: { code?: string; 
         </a>
         <nav>
           <a href="#/demo">Watch a night</a>
+          <a href="#/report">Tonight's report</a>
           <button className="lp-link" onClick={onOpenApp}>Open Razai</button>
         </nav>
       </header>
@@ -160,7 +161,12 @@ export function Track({ code: initial, lookupUrl, onOpenApp }: { code?: string; 
 
               <ol className="tr-quilt" aria-label="Your bundles, one patch each">
                 {sorted.map((b) => (
-                  <li key={b.id} className={`patch ${b.stage.toLowerCase()}`} title={line(b, view.point)}>
+                  <li
+                    key={b.id}
+                    className={`patch ${b.stage.toLowerCase()}${b.custody.intact ? '' : ' tampered'}`}
+                    title={`${line(b, view.point)}${b.custody.seal ? `\nSeal ${b.custody.seal}, ${b.custody.steps} steps` : ''}`}
+                  >
+                    {b.custody.intact && !b.custody.unsealed && <i className="knot" aria-hidden />}
                     <b>{b.qty}</b>
                     <span>{ITEM_LABEL[b.item].toLowerCase()}</span>
                   </li>
@@ -171,6 +177,8 @@ export function Track({ code: initial, lookupUrl, onOpenApp }: { code?: string; 
                 <li><i className="patch on_the_way" />On the way</li>
                 <li><i className="patch at_desk" />At the desk</li>
               </ul>
+
+              <Seals bundles={view.bundles} />
 
               {shelters.size > 0 && (
                 <div className="tr-where">
@@ -206,5 +214,24 @@ export function Track({ code: initial, lookupUrl, onOpenApp }: { code?: string; 
         </section>
       </main>
     </div>
+  );
+}
+
+/** What the knots on the patches mean, and the one thing a donor needs to know if any history was changed. */
+function Seals({ bundles }: { bundles: Bundle[] }) {
+  const checked = bundles.filter((b) => !b.custody.unsealed);
+  if (!checked.length) return null;
+  const broken = checked.filter((b) => !b.custody.intact);
+  const steps = checked.reduce((n, b) => n + b.custody.steps, 0);
+  return broken.length ? (
+    <p className="tr-seal bad">
+      The history of {broken.length === 1 ? 'one bundle' : `${broken.length} bundles`} was changed after it happened. The drive's coordinator
+      can see which step.
+    </p>
+  ) : (
+    <p className="tr-seal">
+      <i className="knot" aria-hidden />
+      Every step these bundles took is sealed to the one before it ({steps} steps so far), so none of this can be quietly rewritten later.
+    </p>
   );
 }
