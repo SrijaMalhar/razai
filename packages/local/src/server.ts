@@ -176,6 +176,10 @@ const server = http.createServer(async (req, res) => {
       const { demoProfiles } = await import('@razai/core');
       return send(res, 200, { users: demoProfiles(), shelters: snap.shelters.map((s) => ({ id: s.id, name: s.name })), mode: 'local', seededWeather: SEEDED_WEATHER });
     }
+    // The donor page: no sign-in, same as the public lookup function in the cloud.
+    if (req.method === 'GET' && url.pathname === '/api/track') {
+      return send(res, 200, { ok: true, result: await service.trackDonation({ code: url.searchParams.get('code') ?? '' }) });
+    }
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       const op = url.pathname.slice('/api/'.length);
       const caller = await callerFrom(req);
