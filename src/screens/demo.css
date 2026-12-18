@@ -55,6 +55,9 @@
   .scrub { position: sticky; bottom: 0; background: rgba(23, 32, 56, 0.96); z-index: 5; gap: 10px; }
   .scrub .play { min-width: 88px; }
   .ticks span { display: none; }
+  .scrub { flex-wrap: wrap; row-gap: 4px; }
+  .ticks { flex-basis: 100%; }
+  .ticks button { min-height: 32px; }
   .story-title { font-size: 30px; }
   .scrub .faint { display: none; }
   .demo-ledger .strip .term b { font-size: 24px; }
