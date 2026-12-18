@@ -135,9 +135,11 @@ async function main() {
   });
 
   // Kabir and Meera claim too.
-  const k = (await best(V.kabir))[0]!;
+  const kRuns = await best(V.kabir);
+  const k = kRuns.find((o) => o.shelterId !== top.shelterId) ?? kRuns[0]!;
   await call(V.kabir, 'claim', { bundleId: k.bundleId, shelterId: k.shelterId, requestId: rid() });
-  const m = (await best(V.meera)).find((o) => o.shelterId !== k.shelterId) ?? (await best(V.meera))[0]!;
+  const mRuns = await best(V.meera);
+  const m = mRuns.find((o) => o.shelterId !== k.shelterId && o.shelterId !== top.shelterId) ?? mRuns.find((o) => o.shelterId !== top.shelterId) ?? mRuns[0]!;
   await call(V.meera, 'claim', { bundleId: m.bundleId, shelterId: m.shelterId, requestId: rid() });
 
   // Pickups: scanning the label must match the claimed bundle.
@@ -189,7 +191,7 @@ async function main() {
   const wShelter = sug ? sug.toShelterId : kg;
   await deliver(winnerId, wb, wShelter);
   await deliver(V.kabir, k.bundleId, k.shelterId);
-  await snap('8:05 PM', 'Two more confirmed', `${winner} reaches ${shelterName(dNow, wShelter)} and Kabir reaches ${shelterName(dNow, k.shelterId)}. Donors who left an email get a receipt with the time and the temperature there.`, { focus: wShelter });
+  await snap('8:05 PM', 'Two more confirmed', `${wShelter === k.shelterId ? `${winner} and Kabir both reach ${shelterName(dNow, wShelter)}` : `${winner} reaches ${shelterName(dNow, wShelter)} and Kabir reaches ${shelterName(dNow, k.shelterId)}`}. Donors who left an email get a receipt with the time and the temperature there.`, { focus: wShelter });
 
   // A need nobody has confirmed lately counts for less until someone checks.
   const stale = (await call(COORD, 'dashboard')).escalations.find((e: Json) => e.kind === 'NEEDS_RECONFIRMATION');
