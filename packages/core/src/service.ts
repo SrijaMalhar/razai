@@ -206,7 +206,7 @@ export class RazaiService {
             requested: int(input, 'requested', 0, 5000),
             actor: caller.userId,
             requestId: optStr(input, 'requestId'),
-            via: input.via === 'voice' ? 'by voice note' : undefined,
+            via: input.via === 'voice' ? 'by voice note' : caller.role === 'coordinator' ? 'phoned in, entered by the coordinator' : undefined,
           });
         },
       },
