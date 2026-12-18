@@ -13,7 +13,7 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { ListSchedulesCommand, SchedulerClient } from '@aws-sdk/client-scheduler';
 import { ListSubscriptionsByTopicCommand, SNSClient } from '@aws-sdk/client-sns';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { Ledger, OpenMeteoForecasts, checkBalance, needStatus, rushTest } from '@razai/core';
+import { DEMO_DONATION_CODE, Ledger, OpenMeteoForecasts, checkBalance, needStatus, rushTest } from '@razai/core';
 
 type Outputs = {
   auth?: { user_pool_id?: string; aws_region?: string };
@@ -26,6 +26,7 @@ type Outputs = {
     holdScheduleGroup?: string;
     receiptsTopicArn?: string;
     dashboardName?: string;
+    donorLookupUrl?: string;
   };
 };
 
@@ -140,6 +141,18 @@ async function main() {
     secret.botToken ? ok('Bot token', 'set in Secrets Manager') : warn('Bot token', 'not set yet: run npm run telegram:setup');
     secret.webhookSecret ? ok('Webhook secret', 'generated') : bad('Webhook secret', 'missing');
     c.telegramWebhookUrl ? ok('Webhook URL', new URL(c.telegramWebhookUrl).host) : bad('Webhook URL', 'missing');
+  });
+
+  await section('Donor page lookup (no sign-in)', async () => {
+    if (!c.donorLookupUrl) return bad('Lookup URL', 'no donorLookupUrl in amplify_outputs.json: deploy the latest backend');
+    const wrong = await fetch(`${c.donorLookupUrl}?code=D-ZZZZ-ZZZZ`);
+    wrong.status === 404 ? ok('Unknown code', 'answered "no donation has that code"') : bad('Unknown code', `HTTP ${wrong.status}`);
+    const demo = await fetch(`${c.donorLookupUrl}?code=${DEMO_DONATION_CODE}`);
+    const body = (await demo.json()) as { ok: boolean; result?: { bundles: unknown[] } };
+    if (body.ok) ok('Demo donation', `${DEMO_DONATION_CODE}: ${body.result?.bundles.length ?? 0} bundles`);
+    else warn('Demo donation', `${DEMO_DONATION_CODE} not found: run npm run seed:cloud -- --reset to add it`);
+    const post = await fetch(c.donorLookupUrl, { method: 'POST' });
+    post.status >= 400 ? ok('Read only', `POST refused (HTTP ${post.status})`) : bad('Read only', `POST answered HTTP ${post.status}`);
   });
 
   if (c.dashboardName) {
