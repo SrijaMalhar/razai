@@ -27,6 +27,8 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
   shown live at the top of the coordinator screen.
 - **Needs change, runs follow.** When a caretaker lowers a need below what is already on the way, a
   DynamoDB Stream handler suggests a redirect to the volunteers involved. Nothing moves until a volunteer accepts.
+  A shelter without a smartphone can phone the coordinator instead: the *Shelters* tab makes the same change,
+  warns when it drops below what is already on the way, and the log marks it "phoned in".
 - **Priority you can read.** Each shelter's score comes with its reasons: shortage, tonight's low
   (Open-Meteo), children or elderly residents, how full it is, distance, and how recently the need was confirmed.
   Needs older than 3 hours frost over and count for less until the caretaker taps "Still accurate".
@@ -171,7 +173,7 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-37 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
+40 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
 12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, the rush test and the
 Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
 screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow end to end against local stand-ins.
