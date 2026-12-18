@@ -5,6 +5,7 @@
 import { RazaiError, RazaiService, toClientError, type Caller, type Profile } from '@razai/core';
 import { forecasts, ledger, publish } from '../shared/runtime';
 import { roads } from '../shared/roads';
+import { recordOp } from '../shared/metrics';
 import { subscribeDonor } from '../shared/receipts';
 import { botConfigured, botSecret } from '../shared/telegram';
 
@@ -43,6 +44,7 @@ function parse(input: unknown): Record<string, unknown> {
 
 export const handler = async (event: AppSyncEvent) => {
   const { op } = event.arguments;
+  const started = Date.now();
   try {
     const isWrite = service.isWrite(op);
     if (isWrite === undefined) throw new RazaiError('INVALID_INPUT', `Unknown operation ${op}`);
@@ -59,9 +61,11 @@ export const handler = async (event: AppSyncEvent) => {
     if (op === 'logBundle' && typeof input.donorEmail === 'string' && input.donorEmail.includes('@')) {
       await subscribeDonor(input.donorEmail);
     }
+    recordOp(op, 'ok', Date.now() - started);
     return { ok: true, result };
   } catch (e) {
     const error = toClientError(e);
+    recordOp(op, error.code, Date.now() - started);
     if (error.code === 'INTERNAL') console.error(`[${op}]`, e);
     return { ok: false, error };
   }
