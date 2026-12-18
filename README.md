@@ -15,6 +15,15 @@ while another goes without. Nobody can say where 300 donated blankets actually e
 Razai treats each bundle like money in a bank ledger: it is always in exactly one place, it can only be
 promised to one volunteer at a time, and it only counts as delivered when the shelter confirms it.
 
+## See it work
+
+| Two volunteers tap the same run | A shelter lowers its need mid-route |
+|---|---|
+| <img src="docs/media/claim-race.gif" width="420" alt="Two phones tap Claim on the same run at the same moment; one gets the run, the other is told Ravi reserved it a moment ago and sees the next best run"> | <img src="docs/media/mid-route-redirect.gif" width="440" alt="The coordinator lowers Kashmere Gate's blanket need to 0; the volunteer already carrying 10 blankets there is offered Yamuna Pushta instead"> |
+| One transaction, one winner. The other phone is told who got there first and shown the next best run. | The volunteer already carrying blankets is offered a better shelter. Nothing moves until they tap *Go there instead*. |
+
+Recorded in local mode on the seeded demo drive.
+
 ## How a bundle moves
 
 ```
