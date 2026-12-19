@@ -10,6 +10,7 @@ import { MapView } from '../components/MapView';
 import { NightMap } from '../components/NightMap';
 import { RushTest } from '../components/RushTest';
 import { Compare } from '../components/Compare';
+import { Frostline } from '../components/Frostline';
 import { ShelterRail } from '../components/ShelterRail';
 import { ColdCurve } from '../components/ColdCurve';
 import './coordinator.css';
@@ -41,9 +42,10 @@ function DistanceNote({ source }: { source?: 'amazon-location' | 'estimate' }) {
   );
 }
 
-type Tab = 'watch' | 'runs' | 'shelters' | 'intake' | 'rush' | 'compare';
+type Tab = 'watch' | 'frostline' | 'runs' | 'shelters' | 'intake' | 'rush' | 'compare';
 const TABS: [Tab, string][] = [
   ['watch', 'Needs you now'],
+  ['frostline', 'Frostline'],
   ['runs', 'Runs'],
   ['shelters', 'Shelters'],
   ['intake', 'Log donations'],
@@ -135,6 +137,8 @@ export function Coordinator() {
               <EventFeed events={data.events} shelters={s.shelters} volunteers={s.volunteers} />
             </div>
           </>
+        ) : tab === 'frostline' ? (
+          <Frostline shelters={s.shelters} points={s.points} />
         ) : tab === 'runs' ? (
           <RunsBoard key={suspect} snapshot={s} openBundle={suspect} />
         ) : tab === 'shelters' ? (

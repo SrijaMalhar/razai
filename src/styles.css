@@ -552,3 +552,35 @@ ol.steps time { color: var(--faint); min-width: 64px; font-variant-numeric: tabu
 .timeline .seal-line { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .coord-head { position: relative; z-index: 700; }
 .timeline li.broken > div > div:first-child { color: var(--madder-text); text-decoration: underline wavy var(--madder); text-underline-offset: 4px; }
+
+/* Frostline */
+.fl-proof { font-size: 13px; padding: 8px 12px; border-radius: 10px; background: var(--haldi-soft); color: var(--haldi); }
+.fl-proof.ok { background: var(--hara-soft); color: var(--hara); }
+.fl-cmp { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fl-col { border-radius: 14px; padding: 12px; background: var(--raat); border: 1px solid var(--seam); }
+.fl-col .cmp-big { font-size: 28px; }
+.fl-col.chat .cmp-big { color: var(--madder-text); }
+.fl-col.ranked .cmp-big { color: var(--nadi); }
+.fl-col.frostline .cmp-big { color: var(--hara); }
+.fl-col.best { border-color: rgba(108, 197, 154, 0.6); box-shadow: 0 0 0 1px rgba(108, 197, 154, 0.25) inset; }
+.fl-col ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 3px; font-size: 12px; color: var(--dim); }
+.fl-time { display: block; margin-top: 6px; }
+.fl-grid { stroke: rgba(255, 255, 255, 0.06); }
+.fl-tick { font-size: 9px; fill: var(--faint); }
+.fl-name { font-size: 10px; fill: var(--dim); }
+.fl-lane { stroke: var(--seam); stroke-dasharray: 3 3; }
+.fl-after { fill: rgba(143, 179, 217, 0.08); }
+.fl-coldest { stroke: var(--nadi); stroke-width: 2; }
+.fl-in { fill: var(--hara); stroke: var(--raat); stroke-width: 1; }
+.fl-late { fill: var(--haldi); stroke: var(--raat); stroke-width: 1; }
+.fl-key { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; margin-top: 4px; }
+.fl-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.fl-key .k-in { background: var(--hara); }
+.fl-key .k-late { background: var(--haldi); }
+.fl-key .k-cold { width: 2px; height: 11px; border-radius: 0; background: var(--nadi); }
+.fl-runs { margin: 4px 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; }
+.fl-runs li { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; color: var(--dim); }
+.fl-runs b { color: var(--kapas); }
+.fl-runs .ok { color: var(--hara); }
+.fl-runs .late { color: var(--haldi); }
+@media (max-width: 520px) { .fl-cmp { grid-template-columns: 1fr; } }
