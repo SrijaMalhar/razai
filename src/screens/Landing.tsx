@@ -97,6 +97,40 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
         <div><b>Every item accounted for</b>, checked on every change</div>
       </section>
 
+      <section className="lp-why" aria-labelledby="lp-why-h">
+        <h2 id="lp-why-h">Every winter, people die of cold on Delhi's streets.</h2>
+        <ul className="lp-register">
+          <li>
+            <span className="n">474</span>
+            <p>
+              homeless people died in 56 days, from 15 December 2024 to 10 January 2025, by the count of the Centre for Holistic
+              Development. The National Human Rights Commission took the case up and named the missing blankets, warm clothes and
+              shelter beds.
+              <cite><a href="https://nhrc.nic.in/media/press-release/nhrc-india-takes-suo-motu-cognisance-the-reported-death-474-homeless-persons-within-a-span-56-days-during-this-winter-season-in-delhi" target="_blank" rel="noreferrer">NHRC press release, 30 January 2025</a></cite>
+            </p>
+          </li>
+          <li>
+            <span className="n">204</span>
+            <p>
+              unidentified bodies were found in Delhi between 1 December 2025 and 6 January 2026, in the police's own records. The same
+              NGO believes nearly 80% of unidentified bodies in Delhi are homeless people.
+              <cite><a href="https://thepatriot.in/delhi-ncr/delhi-homeless-deaths-decline-but-winter-toll-remains-grim-80553" target="_blank" rel="noreferrer">The Patriot, 12 January 2026, from ZIPNET</a></cite>
+            </p>
+          </li>
+          <li>
+            <span className="n">19,984</span>
+            <p>
+              beds in Delhi's night shelters last winter, for a homeless population estimated at over three lakh.
+              <cite><a href="https://thepatriot.in/delhi-ncr/delhi-homeless-deaths-decline-but-winter-toll-remains-grim-80553" target="_blank" rel="noreferrer">The Patriot, 12 January 2026, from DUSIB</a></cite>
+            </p>
+          </li>
+        </ul>
+        <p className="lp-why-turn">
+          Blankets get collected every December. What fails is the last kilometre: which bundle, carried by whom, to which shelter,
+          before its coldest hour. Most drives still run that on a group chat. Razai is for that part.
+        </p>
+      </section>
+
       <section className="lp-rows">
         <h2>Four things a group chat gets wrong on a drive night</h2>
         <ol>
