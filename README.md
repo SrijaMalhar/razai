@@ -321,10 +321,28 @@ Each line says what was checked and what was found. It never prints a password, 
 npm test
 ```
 
-70 tests against DynamoDB Local (start it first), including 50 simultaneous claims on one bundle, 40 volunteers racing for
-12 bundles, hold expiry, wrong QR label, code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, the chain of custody catching a step edited straight in the database, the night report naming nobody, a property test that plays six seeded random nights and checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), and the
-Hindi keyword parser. `npm test` also runs 18 web tests for the volunteer's offline outbox, the screens kept on the phone and the Hindi
-screens (on their own: `npm run test:web`). `npm run test:voice` runs the Telegram voice flow and the volunteer alerts end to end against local stand-ins.
+1,932 tests: 1,644 in the core (most against DynamoDB Local, so start it first) and 288 for the web screens. About 1,800 of them are
+table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
+
+| Area | Tests | What each case checks |
+|---|---:|---|
+| Every action × every bundle state × every account | 150 | Claim, release, pickup, code, hand-over and confirm from all 5 states by the holder, another volunteer, the coordinator, this shelter's caretaker and another shelter's, through the real transactions. The outcome matches the lifecycle, and the books still balance and the custody chain still checks out afterwards, whether the action went through or not. |
+| Who may call what, and bad input | 144 | Every operation for every role, every read/write split, and inputs that must be refused before they reach DynamoDB. |
+| Voice fallback | 406 | Every Hindi, Hinglish and English number word, every item word, add/reduce/set phrasing, Devanagari digits, two items in one note, and notes with nothing to change. |
+| Priority | 485 | Each part (shortage, cold, people, crowding, distance) and freshness on its own, then a 320-case grid checking the score is bounded, adds up, and never ranks a colder or closer shelter lower. |
+| Chain of custody | 179 | 13 real paths a bundle takes, each read back in any order; an edit to any of 9 fields at any step; steps removed, copied, forged or borrowed from another bundle; a bundle record that disagrees with its steps. |
+| Codes and distances | 210 | Donation codes as people retype them, label and handover codes, and distances between real Delhi places against independently worked values. |
+| Hindi and English text | 270 | Every priority reason the scoring code can write has Hindi with no English left, every server message, times and quantities. |
+
+Plus the scenario tests: 50 simultaneous claims on one bundle, 40 volunteers racing for 12 bundles, hold expiry, wrong QR label,
+code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, the chain of custody
+catching a step edited straight in the database, the night report naming nobody, a property test that plays six seeded random nights and
+checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), the volunteer's
+offline outbox and the screens kept on the phone. `npm run test:web` runs the web tests on their own. `npm run test:voice` runs the Telegram
+voice flow and the volunteer alerts end to end against local stand-ins.
+
+Writing these found three real bugs, now fixed: "कम्बल" (another spelling of blanket) was read as "कम" (less), "12 aur child jacket" was split
+into a bare number and an item and read as nothing, and an operation named `constructor` reached a built-in instead of being refused.
 
 ## What is real and what is demo
 
