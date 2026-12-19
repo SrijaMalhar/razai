@@ -12,6 +12,9 @@ import { botConfigured, botSecret } from '../shared/telegram';
 interface AppSyncEvent {
   arguments: { op: string; input?: unknown };
   identity?: { sub?: string; claims?: Record<string, unknown> } | null;
+  /** What Amplify's Lambda resolver sends: "Query" for view, "Mutation" for act. */
+  typeName?: string;
+  /** What a plain AppSync direct Lambda resolver sends instead. */
   info?: { parentTypeName?: string };
 }
 
@@ -48,7 +51,7 @@ export const handler = async (event: AppSyncEvent) => {
   try {
     const isWrite = service.isWrite(op);
     if (isWrite === undefined) throw new RazaiError('INVALID_INPUT', `Unknown operation ${op}`);
-    if (isWrite !== (event.info?.parentTypeName === 'Mutation')) {
+    if (isWrite !== ((event.typeName ?? event.info?.parentTypeName) === 'Mutation')) {
       throw new RazaiError('INVALID_INPUT', isWrite ? `${op} changes data, send it as a mutation` : `${op} is a read, send it as a query`);
     }
     const caller = await callerFor(event.identity);
