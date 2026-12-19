@@ -378,11 +378,12 @@ export class RazaiService {
 
   /** Writes must arrive as GraphQL mutations, reads as queries. */
   isWrite(op: string): boolean | undefined {
-    return this.ops[op]?.write;
+    return Object.hasOwn(this.ops, op) ? this.ops[op]!.write : undefined;
   }
 
   async call(op: string, input: unknown, caller: Caller): Promise<unknown> {
-    const entry = this.ops[op];
+    // Own keys only: "constructor" or "__proto__" must read as unknown, not reach Object's own members.
+    const entry = Object.hasOwn(this.ops, op) ? this.ops[op] : undefined;
     if (!entry) throw new RazaiError('INVALID_INPUT', `Unknown operation ${op}`);
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     const result = await entry.run(args, caller);
