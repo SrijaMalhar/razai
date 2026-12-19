@@ -1,0 +1,148 @@
+/**
+ * The public lab: one run builds its own little drive next to the real one, races it, re-routes it, checks the
+ * books, and deletes itself. Run here against DynamoDB Local with no stream, so the re-route is asked for inline.
+ */
+import { ScanCommand } from '@aws-sdk/lib-dynamodb';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LAB, labGate, runLab, type LabReport } from '../src/lab.js';
+import { Ledger } from '../src/ledger.js';
+import { handleStream } from '../src/stream.js';
+import { RazaiError } from '../src/errors.js';
+import { bundles, freshLedger, seed } from './fixture.js';
+
+describe('public lab run', () => {
+  let env: Awaited<ReturnType<typeof freshLedger>>;
+  let report: LabReport;
+  let realBefore: string;
+
+  beforeAll(async () => {
+    env = await freshLedger();
+    await seed(env.ledger, 3);
+    await env.ledger.setNeed({ shelterId: 'S-SKK', item: 'BLANKET', requested: 30, actor: 'test' });
+    await bundles(env.ledger, 2);
+    realBefore = JSON.stringify(strip(await env.ledger.snapshot()));
+    report = await runLab({ doc: env.ledger['doc'], table: env.table, ranOn: 'local', streamWaitMs: 0 });
+  }, 60_000);
+  afterAll(() => env.cleanup());
+
+  it('fifty taps on one bundle: exactly one gets it, every other phone is told who did', () => {
+    const { taps, winner } = report.race;
+    expect(taps).toHaveLength(LAB.volunteers);
+    expect(taps.filter((t) => t.outcome === 'GOT_IT')).toHaveLength(1);
+    expect(winner).toBeTruthy();
+    for (const t of taps.filter((x) => x.outcome !== 'GOT_IT')) {
+      expect(t.outcome).toBe('BUNDLE_TAKEN');
+      expect(t.message).toBe(`${winner} got it first.`);
+      expect(t.check).toBe('#state = :available');
+      expect(['read', 'transaction']).toContain(t.stage);
+    }
+    expect(report.race.stoppedByTransaction + report.race.sawItTaken).toBe(LAB.volunteers - 1);
+    expect(new Set(taps.map((t) => t.order)).size).toBe(LAB.volunteers);
+  });
+
+  it('the same taps without a transaction tell at least one phone it got the bundle', () => {
+    expect(report.race.naive?.taps).toBe(LAB.volunteers);
+    expect(report.race.naive?.toldYours).toBeGreaterThanOrEqual(1);
+  });
+
+  it('a shelter that needs two more bundles gets exactly two, and the winner cannot take a second run', () => {
+    expect(report.fill.neededBefore).toBe(LAB.needFirst - LAB.bundleQty);
+    expect(report.fill.won).toBe((LAB.needFirst - LAB.bundleQty) / LAB.bundleQty);
+    expect(report.fill.refused).toBe(LAB.fillTaps - report.fill.won);
+    for (const t of report.fill.taps.filter((x) => x.outcome !== 'GOT_IT')) expect(t.outcome).toBe('NEED_FILLED');
+    expect(report.fill.busy?.outcome).toBe('VOLUNTEER_BUSY');
+    expect(report.fill.busy?.volunteer).toBe(report.race.winner);
+  });
+
+  it('the books balance after the claims, with nothing double-booked or over-promised', () => {
+    const b = report.booksAfterClaims;
+    expect(b.ok).toBe(true);
+    expect(b.donated).toBe(LAB.bundles * LAB.bundleQty);
+    expect(b.reserved).toBe(LAB.needFirst);
+    expect(b.available).toBe(b.donated - LAB.needFirst);
+    expect(b.doubleBooked).toBe(0);
+    expect(b.overPromised).toBe(0);
+    expect(b.needs[0]).toMatchObject({ requested: LAB.needFirst, pledged: LAB.needFirst, remaining: 0 });
+  });
+
+  it('when the need drops mid-ride, the surplus riders are offered the other shelter and the books still balance', () => {
+    const r = report.reroute;
+    expect(r.riders).toHaveLength(LAB.needFirst / LAB.bundleQty);
+    expect(r.via).toBe('inline');
+    expect(r.suggestions).toHaveLength((LAB.needFirst - LAB.needLowered) / LAB.bundleQty);
+    for (const s of r.suggestions) expect(s.to).toBe('Jama Masjid shelter');
+    expect(r.accepted).toBe(r.suggestions.length);
+    expect(r.delivered?.shelter).toBe('Kashmere Gate shelter');
+    const b = report.booksAfterReroute;
+    expect(b.ok).toBe(true);
+    expect(b.verified).toBe(LAB.bundleQty);
+    expect(b.inTransit).toBe(LAB.needFirst - LAB.bundleQty);
+    expect(b.needs.map((n) => n.remaining)).toEqual([0, 0]);
+    expect(b.overPromised).toBe(0);
+  });
+
+  it('every custody step is sealed and none changed', () => {
+    expect(report.seals.bundles).toBe(LAB.bundles);
+    expect(report.seals.changed).toBe(0);
+    expect(report.seals.unsealed).toBe(0);
+    expect(report.seals.steps).toBeGreaterThan(LAB.bundles);
+  });
+
+  it('leaves the real drive exactly as it was and deletes every record it wrote', async () => {
+    expect(JSON.stringify(strip(await env.ledger.snapshot()))).toBe(realBefore);
+    const left = await env.ledger['doc'].send(new ScanCommand({ TableName: env.table }));
+    const labLeft = (left.Items ?? []).filter((i) => JSON.stringify([i.PK, i.SK, i.GSI1PK]).includes(report.runId) && !String(i.PK).startsWith('IDEM#'));
+    expect(labLeft).toEqual([]);
+    expect(report.cleanup.deleted).toBeGreaterThan(LAB.volunteers);
+  });
+});
+
+describe('lab gate', () => {
+  it('lets one run through every 15 seconds and caps runs per hour', async () => {
+    const env = await freshLedger();
+    try {
+      const doc = env.ledger['doc'];
+      const t = Date.parse('2026-12-19T12:00:00Z');
+      await labGate(doc, env.table, { now: new Date(t) });
+      await expect(labGate(doc, env.table, { now: new Date(t + 5_000) })).rejects.toMatchObject({ code: 'BUSY_RETRY' });
+      await labGate(doc, env.table, { now: new Date(t + 16_000) });
+      await expect(labGate(doc, env.table, { now: new Date(t + 40_000), perHour: 2 })).rejects.toThrow(RazaiError);
+      // A new hour starts a new count.
+      await labGate(doc, env.table, { now: new Date(t + 3600_000), perHour: 2 });
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+describe('stream re-routes for other drives', () => {
+  it('re-plans a lab drive with its own ledger, and leaves drives it has no ledger for alone', async () => {
+    const env = await freshLedger();
+    try {
+      const lab = new Ledger({ doc: env.ledger['doc'], table: env.table, driveId: 'LAB-T1' });
+      await seed(lab, 2);
+      await lab.setNeed({ shelterId: 'S-SKK', item: 'BLANKET', requested: 10, actor: 't' });
+      await lab.setNeed({ shelterId: 'S-NZM', item: 'BLANKET', requested: 10, actor: 't' });
+      const [b] = await bundles(lab, 1);
+      await lab.claim({ bundleId: b!.id, shelterId: 'S-SKK', volunteerId: 'V1', requestId: 'r1' });
+      const lowered = await lab.setNeed({ shelterId: 'S-SKK', item: 'BLANKET', requested: 0, actor: 't' });
+      const record = { eventName: 'MODIFY', newImage: { kind: 'need', GSI1PK: 'DRIVE#LAB-T1', ...lowered }, oldImage: { kind: 'need', remaining: 0 } };
+      const published: string[] = [];
+      const publish = async (c: { driveId: string }) => void published.push(c.driveId);
+
+      expect(await handleStream([record], { ledger: env.ledger, publish })).toEqual([]);
+      const acts = await handleStream([record], { ledger: env.ledger, publish, ledgerFor: (d) => (d === 'LAB-T1' ? lab : undefined) });
+      expect(acts).toEqual(['replan:S-SKK:BLANKET:1']);
+      expect(published).toEqual(['LAB-T1']);
+      expect((await lab.snapshot()).suggestions).toHaveLength(1);
+      expect((await env.ledger.snapshot()).suggestions).toHaveLength(0);
+    } finally {
+      await env.cleanup();
+    }
+  });
+});
+
+function strip(s: { takenAt?: string }) {
+  const { takenAt: _t, ...rest } = s;
+  return rest;
+}

@@ -536,7 +536,8 @@ export class Ledger {
     const volunteer = await this.mustGet<Volunteer>(K.volunteer(volunteerId), 'Volunteer');
     await this.mustGet<Shelter>(K.shelter(shelterId), 'Shelter');
     if (bundle.state !== 'AVAILABLE') {
-      throw new RazaiError('BUNDLE_TAKEN', takenMessage(bundle), { holderId: bundle.holderId, state: bundle.state });
+      // Seen as taken before writing anything. `stage` tells the lab which taps the transaction itself stopped.
+      throw new RazaiError('BUNDLE_TAKEN', takenMessage(bundle), { holderId: bundle.holderId, state: bundle.state, stage: 'read' });
     }
 
     for (let attempt = 0; ; attempt++) {
@@ -655,6 +656,7 @@ export class Ledger {
           throw new RazaiError('BUNDLE_TAKEN', current ? takenMessage(current) : 'Bundle was just taken', {
             holderId: current?.holderId,
             state: current?.state,
+            stage: 'transaction',
           });
         }
         if (e instanceof RazaiError && e.code === 'NEED_FILLED') {

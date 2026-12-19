@@ -11,6 +11,11 @@ export interface StreamRecordLite {
 
 export interface StreamDeps {
   ledger: Ledger;
+  /**
+   * The ledger for another drive, such as a public lab run. Needs carry their drive in GSI1PK; a need from a drive
+   * this returns nothing for is left alone. Without it, only the main drive is re-planned.
+   */
+  ledgerFor?: (driveId: string) => Ledger | undefined;
   publish: (c: ChangeNotice) => Promise<void>;
   /** Called once per bundle that just became VERIFIED. Used for the donor receipt. */
   onVerified?: (bundle: Bundle) => Promise<void>;
@@ -25,7 +30,7 @@ export interface StreamDeps {
  */
 export async function handleStream(records: StreamRecordLite[], deps: StreamDeps): Promise<string[]> {
   const actions: string[] = [];
-  const replan = new Map<string, { shelterId: string; item: Item }>();
+  const replan = new Map<string, { shelterId: string; item: Item; driveId: string }>();
   const now = () => (deps.now ?? (() => new Date()))().toISOString();
 
   for (const r of records) {
@@ -37,7 +42,8 @@ export async function handleStream(records: StreamRecordLite[], deps: StreamDeps
       const before = o as unknown as Need | undefined;
       // Only when this change pushed the need into over-pledged territory (or deeper), not on every claim.
       if (need.remaining < 0 && (!before || before.remaining !== need.remaining)) {
-        replan.set(`${need.shelterId}#${need.item}`, { shelterId: need.shelterId, item: need.item });
+        const driveId = typeof n.GSI1PK === 'string' && n.GSI1PK.startsWith('DRIVE#') ? n.GSI1PK.slice('DRIVE#'.length) : deps.ledger.driveId;
+        replan.set(`${driveId}#${need.shelterId}#${need.item}`, { shelterId: need.shelterId, item: need.item, driveId });
       }
     }
     if (n.kind === 'bundle' && n.state === 'VERIFIED' && o?.state !== 'VERIFIED' && deps.onVerified) {
@@ -49,8 +55,10 @@ export async function handleStream(records: StreamRecordLite[], deps: StreamDeps
     }
   }
 
-  for (const { shelterId, item } of replan.values()) {
-    const made = await deps.ledger.suggestRedirects({ shelterId, item });
+  for (const { shelterId, item, driveId } of replan.values()) {
+    const ledger = driveId === deps.ledger.driveId ? deps.ledger : deps.ledgerFor?.(driveId);
+    if (!ledger) continue;
+    const made = await ledger.suggestRedirects({ shelterId, item });
     actions.push(`replan:${shelterId}:${item}:${made.length}`);
     for (const sug of made) {
       try {
@@ -59,7 +67,7 @@ export async function handleStream(records: StreamRecordLite[], deps: StreamDeps
         actions.push(`alert-failed:${sug.bundleId}`);
       }
     }
-    await deps.publish({ driveId: deps.ledger.driveId, kind: 'redirectSuggested', at: now(), shelterId });
+    await deps.publish({ driveId: ledger.driveId, kind: 'redirectSuggested', at: now(), shelterId });
   }
   return actions;
 }

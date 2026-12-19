@@ -19,3 +19,4 @@ export * from './seed.js';
 export * from './custody.js';
 export * from './report.js';
 export * from './pilot.js';
+export * from './lab.js';

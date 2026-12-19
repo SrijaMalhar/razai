@@ -26,6 +26,7 @@
     "./escalations": "./src/escalations.ts",
     "./rush": "./src/rush.ts",
     "./compare": "./src/compare.ts",
-    "./runs": "./src/runs.ts"
+    "./runs": "./src/runs.ts",
+    "./lab": "./src/lab.ts"
   }
 }
