@@ -269,7 +269,7 @@ export function Volunteer() {
             <div key={`${o.bundleId}${o.shelterId}`} className="run">
               <div className="head spread">
                 <div>
-                  <div className="label">{i === 0 ? t('Most needed', 'सबसे ज़रूरी') : t('Also needed', 'यह भी ज़रूरी')}</div>
+                  <div className="label">{o.planned ? t("Tonight's plan", 'आज रात की योजना') : i === 0 ? t('Most needed', 'सबसे ज़रूरी') : t('Also needed', 'यह भी ज़रूरी')}</div>
                   <div style={{ fontSize: 20, fontWeight: 800 }}>{qty(o.item, o.qty)}</div>
                 </div>
                 <div className={`score-ring ${o.priority.level === 'HIGH' ? '' : 'medium'}`} style={{ ['--p' as string]: `${o.priority.score}%` }} title={t('Priority out of 100', '100 में से प्राथमिकता')}>
@@ -287,6 +287,13 @@ export function Volunteer() {
                 </div>
                 {/* The ride length is already on the card ("1.7 km in all"), so it isn't repeated as a reason. */}
                 <ul className="reasons">{o.priority.reasons.filter((r) => !/ km ride$/.test(r)).slice(0, 3).map((r) => <li key={r}>{reason(r)}</li>)}</ul>
+                {o.planned && (
+                  <p className={`planned ${o.planned.beforeColdest ? '' : 'late'}`}>
+                    {o.planned.beforeColdest
+                      ? t(`Gets there by ${clock(o.planned.arriveAt)}, before the coldest hour.`, `${clock(o.planned.arriveAt)} तक पहुँचेगा, सबसे ठंडे घंटे से पहले।`)
+                      : t(`Gets there by ${clock(o.planned.arriveAt)}.`, `${clock(o.planned.arriveAt)} तक पहुँचेगा।`)}
+                  </p>
+                )}
                 <button
                   className={`btn big ${i === 0 ? 'warm' : ''}`}
                   disabled={!!busy || offline}

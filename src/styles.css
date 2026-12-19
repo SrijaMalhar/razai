@@ -311,6 +311,8 @@ a { color: var(--nadi); }
 .run .muted { color: #44507a; }
 .run .faint { color: #6a7598; }
 .run .notice { background: #e2e9f6; color: var(--neel); }
+.run .planned { margin: 0; padding: 8px 12px; border-radius: 10px; background: #e3eef9; color: var(--neel); font-size: 13.5px; font-weight: 600; border-left: 3px solid #4f86c6; }
+.run .planned.late { border-left-color: var(--haldi); }
 .run .error { background: #fbe4e5; color: #a3313a; border-color: #f2b8bc; }
 .run .btn { background: var(--neel); color: var(--kapas); }
 .run .btn.warm { background: var(--haldi); color: #241a06; }
