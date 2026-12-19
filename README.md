@@ -20,6 +20,19 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 
 <img src="docs/media/shots/landing.png" alt="Razai's landing page: a WhatsApp group chat where Ravi and Aisha both ride off with the same bundle, next to Razai at the same moment showing Aisha her next best run because Ravi already reserved that bundle">
 
+## Why it matters
+
+- **474** homeless people died in Delhi in 56 days, 15 December 2024 to 10 January 2025, by the count of the Centre for Holistic
+  Development. The National Human Rights Commission took it up and named the missing blankets, warm clothes and shelter beds.
+  ([NHRC, 30 Jan 2025](https://nhrc.nic.in/media/press-release/nhrc-india-takes-suo-motu-cognisance-the-reported-death-474-homeless-persons-within-a-span-56-days-during-this-winter-season-in-delhi))
+- **204** unidentified bodies were found in Delhi from 1 December 2025 to 6 January 2026 (Delhi Police ZIPNET records). The same NGO
+  believes nearly 80% of unidentified bodies in Delhi are homeless people.
+  ([The Patriot, 12 Jan 2026](https://thepatriot.in/delhi-ncr/delhi-homeless-deaths-decline-but-winter-toll-remains-grim-80553))
+- **19,984** night-shelter beds in Delhi last winter, for a homeless population estimated at over three lakh. (Same source, from DUSIB.)
+
+Blankets get collected every December. What fails is the last kilometre: which bundle, carried by whom, to which shelter, before
+its coldest hour. That is the part Razai does.
+
 ## The night map
 
 | The coordinator's night map | Watch a drive night, no sign-in |
@@ -315,13 +328,26 @@ npm run check:cloud -- --rush    # also 50 simultaneous claims against the real 
 
 Each line says what was checked and what was found. It never prints a password, token or donor email.
 
+## Running a real drive
+
+The live app starts with the labelled demo drive. To run a real one (your desk, a real shelter, your team):
+
+```bash
+cp pilot.example.json pilot.local.json     # your desk, shelter(s), needs and team; git ignores this file
+npm run pilot:setup -- --reset             # replaces the demo drive; nothing it writes is marked as demo
+```
+
+The file is checked whole before anything is written (ids, coordinates in India, whole-number needs, every caretaker tied to a
+listed shelter). Sign-ins go to `.pilot-accounts.local.json`, never to the screen. Bundles are logged at the desk on the night,
+like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-1,932 tests: 1,644 in the core (most against DynamoDB Local, so start it first) and 288 for the web screens. About 1,800 of them are
+1,972 tests: 1,684 in the core (most against DynamoDB Local, so start it first) and 288 for the web screens. About 1,800 of them are
 table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
 
 | Area | Tests | What each case checks |
@@ -331,6 +357,7 @@ table-driven: one check run over a long list of real inputs, each case its own l
 | Voice fallback | 406 | Every Hindi, Hinglish and English number word, every item word, add/reduce/set phrasing, Devanagari digits, two items in one note, and notes with nothing to change. |
 | Priority | 485 | Each part (shortage, cold, people, crowding, distance) and freshness on its own, then a 320-case grid checking the score is bounded, adds up, and never ranks a colder or closer shelter lower. |
 | Chain of custody | 179 | 13 real paths a bundle takes, each read back in any order; an edit to any of 9 fields at any step; steps removed, copied, forged or borrowed from another bundle; a bundle record that disagrees with its steps. |
+| Real-drive setup file | 40 | Every way the pilot file can be wrong is caught, all at once, before anything is written. |
 | Codes and distances | 210 | Donation codes as people retype them, label and handover codes, and distances between real Delhi places against independently worked values. |
 | Hindi and English text | 270 | Every priority reason the scoring code can write has Hindi with no English left, every server message, times and quantities. |
 
