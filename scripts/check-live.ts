@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { Amplify } from 'aws-amplify';
 import { fetchAuthSession, signIn, signOut } from 'aws-amplify/auth';
 import { generateClient } from 'aws-amplify/api';
+import { Hub } from 'aws-amplify/utils';
 
 type Account = { email: string; password: string; role: string; name: string };
 type Reply = { ok?: boolean; result?: unknown; error?: { code: string; message: string } };
@@ -87,6 +88,13 @@ function listen() {
   const seen: Change[] = [];
   const waiting: { match: (c: Change) => boolean; done: (c?: Change) => void }[] = [];
   let failure: string | undefined;
+  // A subscription takes a second or two to connect; a change made before then is never heard. Wait for it.
+  let connected!: () => void;
+  const ready = new Promise<void>((r) => (connected = r));
+  const stopHub = Hub.listen('api', ({ payload }) => {
+    const p = payload as { event?: string; data?: { connectionState?: string } };
+    if (p.event === 'ConnectionStateChange' && p.data?.connectionState === 'Connected') connected();
+  });
   const sub = (client.graphql({ query: ON_CHANGE }) as unknown as {
     subscribe(o: { next: (v: Gql) => void; error: (e: unknown) => void }): { unsubscribe(): void };
   }).subscribe({
@@ -110,8 +118,12 @@ function listen() {
         waiting.push({ match, done });
         setTimeout(() => done(undefined), timeoutMs);
       }),
-    stop: () => sub.unsubscribe(),
+    stop: () => {
+      stopHub();
+      sub.unsubscribe();
+    },
     error: () => failure,
+    ready: () => Promise.race([ready, sleep(8_000)]),
   };
 }
 
@@ -124,7 +136,7 @@ const PUBLISH = `mutation P($driveId: String!, $kind: String!, $at: String!) { p
  */
 async function noticeProbe() {
   const heard = listen();
-  await sleep(2_000);
+  await heard.ready();
   const t = Date.now();
   try {
     await client.graphql({ query: PUBLISH, variables: { driveId: 'default', kind: 'check-live', at: new Date().toISOString() } });
@@ -134,6 +146,18 @@ async function noticeProbe() {
   }
   const got = await heard.first((c) => c.kind === 'check-live', 10_000);
   got ? ok('The subscription hears it', `after ${got.ms} ms`) : bad('The subscription hears it', heard.error() ?? 'nothing within 10 s, and no error from the subscription');
+  heard.stop();
+}
+
+/** The same, for a notice the API Lambda sends after a write (signed with its IAM role), using a write that changes nothing. */
+async function lambdaNoticeProbe(volunteer: Account) {
+  await as(volunteer);
+  const heard = listen();
+  await heard.ready();
+  const t = Date.now();
+  await step('A write that changes nothing: "I can ride now" on (mutation)', () => call('act', 'setAvailable', { available: true }));
+  const got = await heard.first((c) => c.kind === 'setAvailable', 15_000);
+  got ? ok('The API\'s notice reaches the screen', `after ${Date.now() - t} ms`) : bad('The API\'s notice reaches the screen', heard.error() ?? 'nothing within 15 s');
   heard.stop();
 }
 
@@ -179,7 +203,7 @@ async function main() {
   console.log('\nCoordinator, at the desk');
   await as(coordinator);
   await noticeProbe();
-  if (process.argv.includes('--notices')) return;
+  if (process.argv.includes('--notices')) return lambdaNoticeProbe(volunteer);
   const dash = await step('Dashboard (query)', () => call<Dashboard>('view', 'dashboard'), (d) => `${d.snapshot.shelters.length} shelters`);
   const target = dash.snapshot.needs.find((n) => n.item === 'BLANKET' && n.remaining >= 1 && accounts.some((a) => a.role === 'caretaker' && a.name === `Caretaker, ${dash.snapshot.shelters.find((s) => s.id === n.shelterId)?.name}`));
   const point = dash.snapshot.points[0];
@@ -208,6 +232,7 @@ async function main() {
   if (runs.active) throw new StepFailed(`${volunteer.name} already holds ${runs.active.id}. Finish or release it in the app, or reseed, then run this again.`);
   if (!runs.available) await step('Switch on "I can ride now" (mutation)', () => call('act', 'setAvailable', { available: true }));
   const heard = listen();
+  await heard.ready();
   await step('Claim (mutation)', () => call<{ holdExpiresAt: string }>('act', 'claim', { bundleId: logged.id, shelterId: shelter.id, requestId: randomUUID() }), () => 'held for 20 minutes');
   const notice = await heard.first((c) => c.bundleId === logged.id, 15_000);
   notice ? ok('Open screens hear about it (subscription)', `"${notice.kind}" after ${notice.ms} ms`) : bad('Open screens hear about it (subscription)', heard.error() ?? 'no change notice within 15 s');
