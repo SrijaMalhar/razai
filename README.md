@@ -54,6 +54,20 @@ It runs in a drive of its own (`LAB-<id>`, its own keys) through the same `Ledge
 every record it wrote afterwards. A conditional write lets one run at a time through, 15 seconds apart and 60 an hour.
 Code: [`packages/core/src/lab.ts`](packages/core/src/lab.ts), [`amplify/functions/lab`](amplify/functions/lab).
 
+On the live stack (Lambda and DynamoDB in ap-southeast-2), 19 December 2026:
+
+| Volunteers | Got the bundle | Told who got it | Without a transaction, told "yours" | Re-route from Streams | Books after each step | Whole run |
+|---|---|---|---|---|---|---|
+| 250 | 1 | 249 (all stopped by the transaction's condition) | 250 of 250 | 1.3 s | balanced | 9.5 s |
+| 500 | 1 | 499 (173 stopped by the condition, 326 told to tap again first) | 500 of 500 | 0.9 s | balanced | 11.1 s |
+| 1,000 | 1 | 999 (303 stopped by the condition, 696 told to tap again first) | 1,000 of 1,000 | 0.6 s | balanced | 21.1 s |
+
+Every run sealed every custody step with none changed, and deleted its sandbox afterwards (1,227 records at 1,000). At 500 and
+more, DynamoDB turns some taps on that one hot item away for a moment; the phone says "Lots of claims at once. Tap again." and
+the second tap gets its answer. Running the lab live found three things that are now fixed: the cooldown let a second press
+straight through, throttling on the hot item reached the phone as "Something went wrong", and the books check read the
+eventually consistent drive index right after a write (it now reads every record with strongly consistent reads).
+
 | 250 taps, and the claim's three conditions | The need drops mid-ride, and the books |
 |---|---|
 | <img src="docs/media/shots/lab-race.png" width="440" alt="250 volunteer dots: one gold winner, 249 stopped by the transaction; next to it, the same taps without a transaction where many phones are told the bundle is theirs; below, the three conditions of the claim transaction with how many taps each stopped"> | <img src="docs/media/shots/lab-reroute-books.png" width="440" alt="A sketch of three riders heading to Kashmere Gate, two re-routed to Jama Masjid after the need dropped, one delivered; below, the stock equation balanced after the claims and after the re-route"> |
@@ -359,10 +373,11 @@ demo coordinator, a volunteer and a caretaker, and carries one 1-blanket bundle 
 claim it, scan the label, read the code off the caretaker's screen, type it at the gate, then check the seals, the books and the
 donor page. It also listens on the live subscription while it works, checks the EventBridge hold timer is set at claim and
 removed at pickup, lowers a shelter's need mid-ride to see the stream offer a re-route, gives a bundle back, and sends an
-unsigned message to the Telegram webhook to make sure it is refused. On the live stack on 19 December 2026 all 33 steps
-passed: the claim notice reached the other phone in 2.5 s, the re-route was offered 0.5 s after the need changed, the custody
-audit found 62 steps with none changed, and each call took 270 to 790 ms from a laptop in India to Sydney. It adds a few demo
-bundles; `npm run seed:cloud -- --reset` puts the demo drive back.
+unsigned message to the Telegram webhook to make sure it is refused. Last, it runs the public lab with 1,000 volunteers and
+checks a second press straight after is turned away. On the live stack on 19 December 2026 all 39 steps passed: the claim
+notice reached the other phone in 2.5 s, the re-route was offered 0.5 s after the need changed, the custody audit found 62 steps
+with none changed, each call took 270 to 790 ms from a laptop in India to Sydney, and the lab had 1 winner out of 1,000. It adds
+a few demo bundles; `npm run seed:cloud -- --reset` puts the demo drive back.
 
 ## Running a real drive
 
