@@ -32,7 +32,21 @@ export const handler = async (job: VoiceJob) => {
 };
 
 async function run(job: VoiceJob) {
-  const transcript = job.text ?? (job.fileId ? await transcribeNote(job.fileId) : '');
+  let transcript = job.text ?? '';
+  if (!transcript && job.fileId) {
+    try {
+      transcript = await transcribeNote(job.fileId);
+    } catch (e) {
+      // Transcribe needs the Paid Plan; on the Free plan the note can't be read here. Don't fail silently —
+      // ask the caretaker to type the same thing, which the keyword parser and Bedrock both read.
+      console.warn('[voice] transcription unavailable, asking to type', (e as Error).message);
+      await say(
+        job.chatId,
+        'आवाज़ अभी पढ़ नहीं पाए। कृपया टाइप करके भेजें, जैसे “बीस और कंबल”। / Could not read the voice note. Please type it instead, e.g. “twenty more blankets”.',
+      );
+      return;
+    }
+  }
   if (!transcript.trim()) {
     await say(job.chatId, 'कुछ सुनाई नहीं दिया। / I could not hear anything. Try again a little closer to the phone.');
     return;
