@@ -172,7 +172,10 @@ Only **VERIFIED** counts as delivered. A redirect changes where a RESERVED or IN
 - **Caretakers can just speak.** A Hindi voice note on Telegram ("बीस और कंबल चाहिए") is transcribed by
   Amazon Transcribe, read by a Strands agent on Amazon Bedrock (Nova 2 Lite), and turned into
   "कंबल (Blankets): 40 → 60 · Yes / No". Nothing changes until the caretaker taps Yes. If the model is
-  unavailable, a keyword parser takes over and says so.
+  unavailable, a keyword parser takes over and says so. On the caretaker's web screen there is also a
+  **Speak** button that needs no Paid Plan: the phone's own speech recognition turns Hindi or English into
+  text on the device, and the same keyword parser proposes the change — the same 40 → 60 confirmation, free,
+  and working offline where the browser offers speech recognition.
 - **Volunteers hear about changes on the road.** A volunteer who connects Telegram gets a message when a shelter
   on their route no longer needs what they carry ("Kashmere Gate no longer needs your 10 blankets. Jama Masjid
   does."), and one reminder before a hold ends. The choice is still made in the app; a chat never moves a run.
@@ -398,7 +401,7 @@ like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
 npm test
 ```
 
-2,009 tests: 1,697 in the core (most against DynamoDB Local, so start it first) and 312 for the web screens. About 1,800 of them are
+2,020 tests: 1,697 in the core (most against DynamoDB Local, so start it first) and 323 for the web screens. About 1,800 of them are
 table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
 
 | Area | Tests | What each case checks |
@@ -438,8 +441,9 @@ into a bare number and an item and read as nothing, and an operation named `cons
 - One drive at a time. Multi-city drives would need a drive picker.
 - Routing is one pickup and one drop per run; no multi-stop planning.
 - SMS is not used: sending SMS in India needs DLT registration. Receipts go by email.
-- Voice notes need Amazon Transcribe, which accounts made with AWS's newer sign-up only get on the Paid Plan.
-  On the Free plan everything else works, and the bot answers a voice note with "something went wrong".
+- Telegram voice notes need Amazon Transcribe, which accounts made with AWS's newer sign-up only get on the
+  Paid Plan. On the Free plan the caretaker's web **Speak** button still works (the phone transcribes), and a
+  Telegram voice note is answered by asking the caretaker to type it instead.
 - SNS asks each donor to confirm their email once before receipts arrive.
 - A screen opened offline shows what the phone last saw. It can be out of date (it says how old), and
   anything tapped there is checked by the server when the signal returns.
