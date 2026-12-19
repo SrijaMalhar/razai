@@ -20,27 +20,33 @@
 .lb-duel figure { margin: 0; }
 .lb-duel figcaption { margin-top: 14px; color: var(--dim); font-size: 15px; }
 .lb-duel figcaption b { color: var(--kapas); margin-right: 4px; }
-.lb-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.lb-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
 .lb-grid li {
-  aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
-  font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; color: var(--dim);
-  background: var(--raat-2); box-shadow: inset 0 0 0 1.5px var(--seam);
+  aspect-ratio: 1; border-radius: 50%;
+  background: var(--raat-2); box-shadow: inset 0 0 0 1px var(--seam);
   animation: lb-in 260ms ease-out both;
 }
 .lb-grid li.wait { animation: none; }
 .lb-grid.running li.wait { animation: lb-tap 900ms ease-in-out infinite; }
-.lb-grid li.won { background: var(--haldi); color: #2a1d05; box-shadow: 0 0 0 3px var(--haldi-soft); }
-.lb-grid li.stopped { background: var(--neel); color: var(--kapas); box-shadow: inset 0 0 0 1.5px var(--pala); }
-.lb-grid li.saw { background: var(--raat-2); color: var(--faint); box-shadow: inset 0 0 0 1.5px var(--seam); }
-.lb-grid li.told { background: var(--madder); color: #fff; box-shadow: none; }
+.lb-grid li.won { background: var(--haldi); box-shadow: 0 0 0 4px rgba(230, 169, 58, 0.35); position: relative; z-index: 1; }
+.lb-grid li.stopped { background: #4a5f96; box-shadow: none; }
+.lb-grid li.saw { background: var(--raat-2); box-shadow: inset 0 0 0 1px var(--seam); }
+.lb-grid li.told { background: var(--madder); box-shadow: none; }
 @keyframes lb-in { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-@keyframes lb-tap { 50% { box-shadow: inset 0 0 0 1.5px var(--haldi); } }
+@keyframes lb-tap { 50% { background: var(--neel-2); } }
+
+/* 250, 500 or 1,000: a segmented choice next to the run button. */
+.lb-size { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--seam); }
+.lb-size button { border: 0; background: none; color: var(--dim); font: 650 16px var(--font); padding: 11px 16px; border-radius: 999px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.lb-size button.on { background: var(--neel-2); color: var(--kapas); }
+.lb-size button:focus-visible { outline: 2px solid var(--haldi); outline-offset: 2px; }
+.lb-size span { color: var(--faint); font-size: 14px; padding: 0 12px 0 6px; }
 
 .lb-key { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--faint); }
 .lb-key li { display: flex; align-items: center; gap: 7px; }
 .lb-key i { width: 12px; height: 12px; border-radius: 50%; }
 .lb-key i.won { background: var(--haldi); }
-.lb-key i.stopped { background: var(--neel); box-shadow: inset 0 0 0 1.5px var(--pala); }
+.lb-key i.stopped { background: #4a5f96; }
 .lb-key i.saw { box-shadow: inset 0 0 0 1.5px var(--seam); }
 
 /* The transaction's three conditions, with what each one stopped in this run. */

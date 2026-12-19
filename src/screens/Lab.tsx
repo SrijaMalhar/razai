@@ -5,22 +5,24 @@ import './lab.css';
 
 type State = { kind: 'idle' } | { kind: 'running' } | { kind: 'done'; r: LabReport } | { kind: 'error'; message: string };
 
-const VOLUNTEERS = 50;
+const SIZES = [250, 500, 1000] as const;
+const n = (x: number) => x.toLocaleString('en-IN');
 
 /**
  * "Try to break it": the hard part of a drive night, run on demand against the real backend. One press, and the page
- * shows what came back: fifty taps on one bundle (and the same taps without a transaction), claims on a shelter that is
+ * shows what came back: 250, 500 or 1,000 taps on one bundle (and the same taps without a transaction), claims on a shelter that is
  * already covered, a need dropping mid-ride with the re-route coming back from the table's stream, and the books after
  * each step. Nothing on this page is animated from made-up numbers: every figure is from the run.
  */
 export function Lab({ labUrl, onOpenApp }: { labUrl: string; onOpenApp: () => void }) {
   const cloud = /^https?:/.test(labUrl);
   const [state, setState] = useState<State>({ kind: 'idle' });
+  const [size, setSize] = useState<number>(SIZES[0]);
 
   const run = async () => {
     setState({ kind: 'running' });
     try {
-      const res = await fetch(labUrl, { method: 'POST' });
+      const res = await fetch(`${labUrl}?volunteers=${size}`, { method: 'POST' });
       const body = (await res.json()) as { ok: boolean; result?: LabReport; error?: { message: string } };
       if (!body.ok || !body.result) throw new Error(body.error?.message ?? `The lab answered ${res.status}`);
       setState({ kind: 'done', r: body.result });
@@ -50,18 +52,26 @@ export function Lab({ labUrl, onOpenApp }: { labUrl: string; onOpenApp: () => vo
           <p className="lb-where">{cloud ? 'Runs on the live Razai backend: AWS Lambda and DynamoDB in Sydney' : 'Local mode: runs against DynamoDB Local on this machine'}</p>
           <h1>Try to break it.</h1>
           <p className="lede">
-            Fifty volunteers tap Claim on the same bundle of blankets at the same instant. Eight more grab runs for a shelter that is
-            almost covered. Then the shelter's need drops while riders are on the road. One press runs all of it against the real
-            database, in a sandbox drive of its own that is deleted afterwards.
+            {n(size)} volunteers tap Claim on the same bundle of blankets at the same instant. One in ten then grab runs for a shelter
+            that is almost covered. Then the shelter's need drops while riders are on the road. One press runs all of it against the
+            real database, in a sandbox drive of its own that is deleted afterwards.
           </p>
           <div className="lp-cta">
+            <div className="lb-size" role="radiogroup" aria-label="How many volunteers">
+              {SIZES.map((x) => (
+                <button key={x} role="radio" aria-checked={size === x} className={size === x ? 'on' : ''} onClick={() => setSize(x)} disabled={state.kind === 'running'}>
+                  {n(x)}
+                </button>
+              ))}
+              <span>volunteers</span>
+            </div>
             <button className="lp-btn main" onClick={run} disabled={state.kind === 'running'} aria-describedby="lb-status">
               {state.kind === 'running' ? 'Running…' : r ? 'Run it again' : cloud ? 'Run it on AWS' : 'Run it locally'}
             </button>
           </div>
           <p className="lp-note" id="lb-status" role="status">
             {state.kind === 'running'
-              ? 'Fifty claims are racing. This takes a few seconds.'
+              ? `${n(size)} claims are racing. This takes a few seconds.`
               : state.kind === 'error'
                 ? <span className="lb-error">{state.message}</span>
                 : r
@@ -70,7 +80,7 @@ export function Lab({ labUrl, onOpenApp }: { labUrl: string; onOpenApp: () => vo
           </p>
         </section>
 
-        <Race r={r} running={state.kind === 'running'} />
+        <Race r={r} running={state.kind === 'running'} size={r?.volunteers ?? size} />
         <Checks r={r} />
         <Reroute r={r} />
         <Books r={r} />
@@ -88,18 +98,18 @@ export function Lab({ labUrl, onOpenApp }: { labUrl: string; onOpenApp: () => vo
   );
 }
 
-// ---------------------------------------------------------------- 1. fifty taps, one bundle
+// ---------------------------------------------------------------- 1. every volunteer taps the same bundle
 
-function Race({ r, running }: { r?: LabReport; running: boolean }) {
+function Race({ r, running, size }: { r?: LabReport; running: boolean; size: number }) {
   const taps = r?.race.taps ?? [];
   const naive = r?.race.naive;
   return (
     <section className="lb-step" aria-labelledby="lb-race">
       <div className="lb-step-text">
-        <h2 id="lb-race">Fifty taps, one bundle</h2>
+        <h2 id="lb-race">{n(size)} taps, one bundle</h2>
         {r ? (
           <p>
-            <b>{r.race.winner}</b> got it. The other {taps.length - 1} were each told “{r.race.winner} got it first.” {r.race.stoppedByTransaction} of
+            <b>{r.race.winner}</b> got it. The other {n(taps.length - 1)} were each told “{r.race.winner} got it first.” {n(r.race.stoppedByTransaction)} of
             them had read the bundle as free; the transaction's condition stopped their write.{' '}
             {r.race.sawItTaken ? `${r.race.sawItTaken} saw it was already taken.` : 'Not one had seen it taken before writing.'} Half of the claims finished within {r.race.claimMs.p50} ms, the slowest in {r.race.claimMs.max} ms.
           </p>
@@ -110,13 +120,14 @@ function Race({ r, running }: { r?: LabReport; running: boolean }) {
       <div className="lb-duel">
         <figure>
           <Grid
+            size={size}
             taps={taps}
             running={running}
             tone={(t) => (t.outcome === 'GOT_IT' ? 'won' : t.stage === 'transaction' ? 'stopped' : 'saw')}
           />
           <figcaption>
             <b>With Razai</b>
-            {r ? ` 1 phone told “yours”, ${taps.length - 1} told who got it` : ' One claim, one transaction'}
+            {r ? ` 1 phone told “yours”, ${n(taps.length - 1)} told who got it` : ' One claim, one transaction'}
           </figcaption>
           <ul className="lb-key" aria-hidden>
             <li><i className="won" />Got it</li>
@@ -126,16 +137,17 @@ function Race({ r, running }: { r?: LabReport; running: boolean }) {
         </figure>
         <figure>
           <Grid
+            size={size}
             taps={naive ? taps.map((t, i) => ({ ...t, outcome: i < naive.toldYours ? 'GOT_IT' : 'BUNDLE_TAKEN' })) : []}
             running={running}
             tone={(t) => (t.outcome === 'GOT_IT' ? 'told' : 'saw')}
           />
           <figcaption>
             <b>Without a transaction</b>
-            {naive ? ` ${naive.toldYours} of ${naive.taps} phones told the bundle was theirs` : ' Read it, see it free, write'}
+            {naive ? ` ${n(naive.toldYours)} of ${n(naive.taps)} phones told the bundle was theirs` : ' Read it, see it free, write'}
           </figcaption>
           <p className="lb-fine">
-            The same {VOLUNTEERS} taps, run the way a simple app does it (read, then write with no condition) on a throwaway copy
+            The same {n(size)} taps, run the way a simple app does it (read, then write with no condition) on a throwaway copy
             of the bundle. This is what a group chat does with people instead of code.
           </p>
         </figure>
@@ -144,19 +156,20 @@ function Race({ r, running }: { r?: LabReport; running: boolean }) {
   );
 }
 
-function Grid({ taps, running, tone }: { taps: LabTap[]; running: boolean; tone: (t: LabTap) => string }) {
-  const cells = taps.length ? taps : Array.from({ length: VOLUNTEERS }, () => undefined);
+function Grid({ size, taps, running, tone }: { size: number; taps: LabTap[]; running: boolean; tone: (t: LabTap) => string }) {
+  const cells = taps.length ? taps : Array.from({ length: size }, () => undefined);
+  const cols = cells.length > 500 ? 40 : 25;
+  // The answers light up in the order they came back, spread over about a second whatever the size.
+  const step = 1000 / cells.length;
   return (
-    <ol className={`lb-grid ${running ? 'running' : ''}`}>
+    <ol className={`lb-grid ${running ? 'running' : ''}`} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }} aria-label={`${n(cells.length)} volunteers`}>
       {cells.map((t, i) => (
         <li
           key={i}
           className={t ? tone(t) : 'wait'}
-          style={t ? { animationDelay: `${Math.min(t.order, VOLUNTEERS) * 18}ms` } : { animationDelay: `${(i % 10) * 60}ms` }}
+          style={{ animationDelay: t ? `${Math.round(t.order * step)}ms` : `${(i % cols) * 40}ms` }}
           title={t ? `${t.volunteer}: ${t.message}${t.check ? ` (${t.check})` : ''}, ${t.ms} ms` : undefined}
-        >
-          {t ? t.volunteer.slice(0, 2) : ''}
-        </li>
+        />
       ))}
     </ol>
   );
@@ -179,8 +192,8 @@ function Checks({ r }: { r?: LabReport }) {
         <h2 id="lb-checks">A shelter that's almost covered</h2>
         {r ? (
           <p>
-            {r.fill.shelter} needed {r.fill.neededBefore} more blankets, so two more bundles of {r.bundleQty}. Eight volunteers tapped eight
-            different bundles for it at once. {won.map((t) => t.volunteer).join(' and ')} got them; the other {r.fill.refused} were told the
+            {r.fill.shelter} needed {r.fill.neededBefore} more blankets, so two more bundles of {r.bundleQty}. {r.fill.taps.length} volunteers tapped{' '}
+            {r.fill.taps.length} different bundles for it at once. {won.map((t) => t.volunteer).join(' and ')} got them; the other {r.fill.refused} were told the
             shelter no longer needs a bundle that size.
             {r.fill.busy ? ` At the same moment ${r.fill.busy.volunteer} tried to take a second run and was told to finish the first one.` : ''}
           </p>
@@ -195,13 +208,13 @@ function Checks({ r }: { r?: LabReport }) {
             <li key={row.check}>
               <code>{row.check}</code>
               <span>{row.says}</span>
-              <b>{r ? `stopped ${row.count}` : ''}</b>
+              <b>{r ? `stopped ${n(row.count)}` : ''}</b>
             </li>
           ))}
         </ul>
         {r && (
           <p className="lb-fine">
-            Counted over this run's {all.length} taps. “Stopped” means the tap had read things as fine and DynamoDB refused the write itself.
+            Counted over this run's {n(all.length)} taps. “Stopped” means the tap had read things as fine and DynamoDB refused the write itself.
           </p>
         )}
       </div>
