@@ -15,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { rootFrom, sealOf, type DonationView } from '@razai/core';
 import { Amplify } from 'aws-amplify';
 import { fetchAuthSession, signIn, signOut } from 'aws-amplify/auth';
 import { generateClient } from 'aws-amplify/api';
@@ -266,9 +267,22 @@ async function main() {
   const url = outputs.custom?.donorLookupUrl;
   if (!url) bad('Donor page', 'no donorLookupUrl in amplify_outputs.json');
   else {
-    const body = (await (await fetch(`${url}?code=${donation.code}`)).json()) as { ok: boolean; result?: { bundles: { id: string; stage: string; custody: { intact: boolean } }[] } };
+    const body = (await (await fetch(`${url}?code=${donation.code}`)).json()) as { ok: boolean; result?: DonationView };
     const b = body.result?.bundles.find((x) => x.id === logged.id);
     b?.stage === 'DELIVERED' && b.custody.intact ? ok('Donor page', `${donation.code} shows it delivered, seals intact`) : bad('Donor page', JSON.stringify(b ?? body));
+    // What the donor's phone does: recompute every seal from the steps, then walk up to the drive root.
+    const chain = b?.chain ?? [];
+    let prev = '';
+    const sealsHold = chain.length > 0 && chain.every((s) => {
+      const okStep = s.prev === prev && sealOf(prev, s) === s.seal;
+      prev = s.seal;
+      return okStep;
+    });
+    const root = body.result?.root?.root;
+    const lands = !!(root && b?.proof && sealsHold && rootFrom(b.id, prev, b.proof) === root);
+    sealsHold && lands
+      ? ok('Donor proof', `${chain.length} seals recomputed from the public steps, ${b!.proof!.length} hashes up to a root over ${body.result!.root!.bundles} bundles`)
+      : bad('Donor proof', sealsHold ? 'the path does not lead to the drive root' : 'the public steps do not recompute to their seals');
   }
 
   console.log(`\nA shelter fills up mid-ride (DynamoDB Streams)`);
