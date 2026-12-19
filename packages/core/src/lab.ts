@@ -2,9 +2,9 @@
  * The public "Try to break it" lab. One press builds a small drive of its own in the real table, then throws at it
  * the three things a group chat gets wrong, through the same Ledger the app uses:
  *
- *  1. fifty volunteers tap Claim on the same bundle at the same moment (and the same taps again, done the simple
+ *  1. 250, 500 or 1,000 volunteers tap Claim on the same bundle at the same moment (and the same taps again, done the simple
  *     read-then-write way on a throwaway copy, to show what the transaction prevents);
- *  2. eight more tap eight different bundles for a shelter that only needs two more, while the winner of the first
+ *  2. one in ten of them tap different bundles for a shelter that only needs two more, while the winner of the first
  *     race tries to grab a second run;
  *  3. riders are on the way when the shelter lowers its need, and the re-route has to arrive from the table's stream.
  *
@@ -63,6 +63,7 @@ export interface LabReport {
   bundleQty: number;
   shelters: { id: string; name: string; lat: number; lng: number }[];
   point: { id: string; name: string; lat: number; lng: number };
+  volunteers: number;
   race: {
     bundleId: string;
     shelter: string;
@@ -103,17 +104,32 @@ const NAMES = [
   'Kunal', 'Sara', 'Abhishek', 'Jasleen', 'Tushar', 'Neha', 'Irfan', 'Lavanya', 'Parth', 'Ruhi',
 ];
 
+const INITIALS = 'ABCDEGHJKLMNPRSTVWY'.split('');
+
+/** First names for the first 50, then the same names with an initial (Ravi K.): 1,000 names, none repeated. */
+export function volunteerName(i: number): string {
+  const first = NAMES[i % NAMES.length]!;
+  return i < NAMES.length ? first : `${first} ${INITIALS[(Math.floor(i / NAMES.length) - 1) % INITIALS.length]}.`;
+}
+
+/** How many volunteers a run can race. The page offers these three sizes. */
+export const LAB_SIZES = [250, 500, 1000] as const;
+export type LabSize = (typeof LAB_SIZES)[number];
+
 export const LAB = {
-  volunteers: 50,
+  volunteers: 250 as LabSize,
   bundleQty: 2,
-  bundles: 10,
   /** Kashmere Gate asks for 6 blankets (3 bundles), Jama Masjid for 4 (2 bundles). */
   needFirst: 6,
   needSecond: 4,
   /** What Kashmere Gate lowers its need to while riders are on the way. */
   needLowered: 2,
-  fillTaps: 8,
 };
+
+/** One in ten volunteers then races for the almost-covered shelter, each on a different bundle. */
+export function fillTapsFor(volunteers: number): number {
+  return Math.max(8, Math.round(volunteers / 10));
+}
 
 const CHECKS: Partial<Record<LabOutcome, string>> = {
   BUNDLE_TAKEN: '#state = :available',
@@ -131,6 +147,8 @@ export interface LabDeps {
   streamWaitMs?: number;
   runId?: string;
   now?: () => Date;
+  /** 250, 500 or 1,000. Anything else is refused. */
+  volunteers?: number;
 }
 
 function newRunId(): string {
@@ -149,9 +167,13 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
   const point = { id: id('DESK'), name: 'Gurudwara collection desk', lat: 28.6567, lng: 77.231 };
   const first = { id: id('KG'), name: 'Kashmere Gate shelter', area: 'North', lat: 28.6675, lng: 77.228, capacity: 80, occupancy: 76, hasChildren: true, hasElderly: true };
   const second = { id: id('JM'), name: 'Jama Masjid shelter', area: 'Central', lat: 28.6507, lng: 77.2334, capacity: 60, occupancy: 41, hasChildren: true, hasElderly: false };
-  const vols = NAMES.slice(0, LAB.volunteers).map((name, i) => ({ id: `lab-${runId}-${i + 1}`, name }));
+  const size = deps.volunteers ?? LAB.volunteers;
+  if (!(LAB_SIZES as readonly number[]).includes(size)) throw new RazaiError('INVALID_INPUT', `The lab races ${LAB_SIZES.join(', ')} volunteers`);
+  const fillCount = fillTapsFor(size);
+  const vols = Array.from({ length: size }, (_, i) => ({ id: `lab-${runId}-${i + 1}`, name: volunteerName(i) }));
   const nameOf = new Map(vols.map((v) => [v.id, v.name]));
-  const bundleIds = Array.from({ length: LAB.bundles }, (_, i) => `B-L${runId}${String(i + 1).padStart(2, '0')}`);
+  // One bundle for the big race, one per volunteer in the fill race, and one spare the race's winner reaches for.
+  const bundleIds = Array.from({ length: fillCount + 2 }, (_, i) => `B-L${runId}${String(i + 1).padStart(3, '0')}`);
   const keys = new Set<string>([`DRIVE#${driveId}`, `SHELTER#${first.id}`, `SHELTER#${second.id}`, `POINT#${point.id}`]);
   for (const v of vols) keys.add(`VOL#${v.id}`);
   for (const b of bundleIds) keys.add(`BUNDLE#${b}`);
@@ -165,9 +187,9 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
     await ledger.setNeed({ shelterId: first.id, item: 'BLANKET', requested: LAB.needFirst, actor: 'lab' });
     await ledger.setNeed({ shelterId: second.id, item: 'BLANKET', requested: LAB.needSecond, actor: 'lab' });
     for (const b of bundleIds) await ledger.logBundle({ id: b, pointId: point.id, item: 'BLANKET', qty: LAB.bundleQty, actor: 'lab', seeded: true });
-    await inBatches(vols, 10, (v) => ledger.ensureVolunteer(v.id, v.name));
+    await inBatches(vols, 50, (v) => ledger.ensureVolunteer(v.id, v.name));
 
-    // ---------------------------------------------------------------- 1. fifty taps, one bundle
+    // ---------------------------------------------------------------- 1. every volunteer taps the same bundle
     let order = 0;
     const tap = async (volunteerId: string, bundleId: string, shelterId: string, req: string): Promise<LabTap> => {
       const started = performance.now();
@@ -199,9 +221,9 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
     // ---------------------------------------------------------------- 2. a shelter that only needs two more
     const before = (await ledger.snapshot()).needs.find((n) => n.shelterId === first.id)!;
     const winnerId = vols.find((v) => v.name === winnerTap?.volunteer)?.id;
-    const losers = vols.filter((v) => v.id !== winnerId).slice(0, LAB.fillTaps);
-    const fillBundles = bundleIds.slice(1, 1 + LAB.fillTaps);
-    const spare = bundleIds[1 + LAB.fillTaps]!;
+    const losers = vols.filter((v) => v.id !== winnerId).slice(0, fillCount);
+    const fillBundles = bundleIds.slice(1, 1 + fillCount);
+    const spare = bundleIds[1 + fillCount]!;
     order = 0;
     const [fillTaps, busy] = await Promise.all([
       Promise.all(losers.map((v, i) => tap(v.id, fillBundles[i]!, first.id, 'fill'))),
@@ -257,6 +279,7 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
       startedAt: new Date(t0).toISOString(),
       ms: 0,
       bundleQty: LAB.bundleQty,
+      volunteers: size,
       shelters: [first, second].map(({ id, name, lat, lng }) => ({ id, name, lat, lng })),
       point,
       race: {
@@ -346,7 +369,7 @@ export async function removeLab(doc: DynamoDBDocumentClient, table: string, driv
       start = out.LastEvaluatedKey;
     } while (start);
   }
-  await inBatches([...pks], 10, async (pk) => {
+  await inBatches([...pks], 50, async (pk) => {
     let start: Record<string, unknown> | undefined;
     do {
       const out = await doc.send(new QueryCommand({ TableName: table, KeyConditionExpression: 'PK = :p', ExpressionAttributeValues: { ':p': pk }, ProjectionExpression: 'PK, SK', ExclusiveStartKey: start }));
@@ -357,7 +380,7 @@ export async function removeLab(doc: DynamoDBDocumentClient, table: string, driv
   const all = [...found.values()];
   const chunks: { PK: string; SK: string }[][] = [];
   for (let i = 0; i < all.length; i += 25) chunks.push(all.slice(i, i + 25));
-  await inBatches(chunks, 4, async (chunk) => {
+  await inBatches(chunks, 10, async (chunk) => {
     let req: Record<string, { DeleteRequest: { Key: Record<string, string> } }[]> | undefined = { [table]: chunk.map((Key) => ({ DeleteRequest: { Key } })) };
     for (let attempt = 0; req && Object.keys(req).length && attempt < 6; attempt++) {
       const out = await doc.send(new BatchWriteCommand({ RequestItems: req }));

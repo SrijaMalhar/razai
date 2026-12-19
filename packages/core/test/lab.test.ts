@@ -4,7 +4,7 @@
  */
 import { ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LAB, labGate, runLab, type LabReport } from '../src/lab.js';
+import { LAB, fillTapsFor, labGate, runLab, volunteerName, type LabReport } from '../src/lab.js';
 import { Ledger } from '../src/ledger.js';
 import { handleStream } from '../src/stream.js';
 import { RazaiError } from '../src/errors.js';
@@ -22,12 +22,16 @@ describe('public lab run', () => {
     await bundles(env.ledger, 2);
     realBefore = JSON.stringify(strip(await env.ledger.snapshot()));
     report = await runLab({ doc: env.ledger['doc'], table: env.table, ranOn: 'local', streamWaitMs: 0 });
-  }, 60_000);
+  }, 120_000);
   afterAll(() => env.cleanup());
 
-  it('fifty taps on one bundle: exactly one gets it, every other phone is told who did', () => {
+  const N = LAB.volunteers;
+  const FILL = fillTapsFor(N);
+  const BUNDLES = FILL + 2;
+
+  it('250 taps on one bundle: exactly one gets it, every other phone is told who did', () => {
     const { taps, winner } = report.race;
-    expect(taps).toHaveLength(LAB.volunteers);
+    expect(taps).toHaveLength(N);
     expect(taps.filter((t) => t.outcome === 'GOT_IT')).toHaveLength(1);
     expect(winner).toBeTruthy();
     for (const t of taps.filter((x) => x.outcome !== 'GOT_IT')) {
@@ -36,19 +40,20 @@ describe('public lab run', () => {
       expect(t.check).toBe('#state = :available');
       expect(['read', 'transaction']).toContain(t.stage);
     }
-    expect(report.race.stoppedByTransaction + report.race.sawItTaken).toBe(LAB.volunteers - 1);
-    expect(new Set(taps.map((t) => t.order)).size).toBe(LAB.volunteers);
+    expect(report.race.stoppedByTransaction + report.race.sawItTaken).toBe(N - 1);
+    expect(new Set(taps.map((t) => t.order)).size).toBe(N);
   });
 
   it('the same taps without a transaction tell at least one phone it got the bundle', () => {
-    expect(report.race.naive?.taps).toBe(LAB.volunteers);
+    expect(report.race.naive?.taps).toBe(N);
     expect(report.race.naive?.toldYours).toBeGreaterThanOrEqual(1);
   });
 
-  it('a shelter that needs two more bundles gets exactly two, and the winner cannot take a second run', () => {
+  it('a shelter that needs two more bundles gets exactly two of 25 taps, and the winner cannot take a second run', () => {
+    expect(report.fill.taps).toHaveLength(25);
     expect(report.fill.neededBefore).toBe(LAB.needFirst - LAB.bundleQty);
     expect(report.fill.won).toBe((LAB.needFirst - LAB.bundleQty) / LAB.bundleQty);
-    expect(report.fill.refused).toBe(LAB.fillTaps - report.fill.won);
+    expect(report.fill.refused).toBe(FILL - report.fill.won);
     for (const t of report.fill.taps.filter((x) => x.outcome !== 'GOT_IT')) expect(t.outcome).toBe('NEED_FILLED');
     expect(report.fill.busy?.outcome).toBe('VOLUNTEER_BUSY');
     expect(report.fill.busy?.volunteer).toBe(report.race.winner);
@@ -57,7 +62,7 @@ describe('public lab run', () => {
   it('the books balance after the claims, with nothing double-booked or over-promised', () => {
     const b = report.booksAfterClaims;
     expect(b.ok).toBe(true);
-    expect(b.donated).toBe(LAB.bundles * LAB.bundleQty);
+    expect(b.donated).toBe(BUNDLES * LAB.bundleQty);
     expect(b.reserved).toBe(LAB.needFirst);
     expect(b.available).toBe(b.donated - LAB.needFirst);
     expect(b.doubleBooked).toBe(0);
@@ -82,10 +87,10 @@ describe('public lab run', () => {
   });
 
   it('every custody step is sealed and none changed', () => {
-    expect(report.seals.bundles).toBe(LAB.bundles);
+    expect(report.seals.bundles).toBe(BUNDLES);
     expect(report.seals.changed).toBe(0);
     expect(report.seals.unsealed).toBe(0);
-    expect(report.seals.steps).toBeGreaterThan(LAB.bundles);
+    expect(report.seals.steps).toBeGreaterThan(BUNDLES);
   });
 
   it('leaves the real drive exactly as it was and deletes every record it wrote', async () => {
@@ -93,7 +98,25 @@ describe('public lab run', () => {
     const left = await env.ledger['doc'].send(new ScanCommand({ TableName: env.table }));
     const labLeft = (left.Items ?? []).filter((i) => JSON.stringify([i.PK, i.SK, i.GSI1PK]).includes(report.runId) && !String(i.PK).startsWith('IDEM#'));
     expect(labLeft).toEqual([]);
-    expect(report.cleanup.deleted).toBeGreaterThan(LAB.volunteers);
+    expect(report.cleanup.deleted).toBeGreaterThan(N);
+  });
+});
+
+describe('lab sizes and names', () => {
+  it('offers 250, 500 and 1,000 volunteers, each with a name of their own', () => {
+    expect(new Set(Array.from({ length: 1000 }, (_, i) => volunteerName(i))).size).toBe(1000);
+    expect(volunteerName(0)).toBe('Ravi');
+    expect(volunteerName(50)).toBe('Ravi A.');
+    expect([250, 500, 1000].map(fillTapsFor)).toEqual([25, 50, 100]);
+  });
+
+  it('refuses any other size', async () => {
+    const env = await freshLedger();
+    try {
+      await expect(runLab({ doc: env.ledger['doc'], table: env.table, ranOn: 'local', volunteers: 5000 })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    } finally {
+      await env.cleanup();
+    }
   });
 });
 
