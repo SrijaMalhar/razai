@@ -20,7 +20,9 @@ import {
   DEMO,
   createTable,
   handleStream,
+  labGate,
   localClients,
+  runLab,
   seedDemo,
   toClientError,
   type Caller,
@@ -115,6 +117,8 @@ async function pollStream() {
         if (recs.length) {
           const actions = await handleStream(recs, {
             ledger,
+            // A lab run (#/lab) is its own drive; re-plan it with a ledger for that drive, as the cloud stream does.
+            ledgerFor: (driveId) => (driveId.startsWith('LAB-') ? new Ledger({ doc, table: TABLE, driveId }) : undefined),
             publish,
             onVerified: async (b) => console.log(`[receipt] would email the donor of ${b.id}: delivered to ${b.shelterId}`),
           });
@@ -184,6 +188,13 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true, result: await buildNightReport(ledger, forecasts) });
       }
       return send(res, 200, { ok: true, result: await service.trackDonation({ code: url.searchParams.get('code') ?? '' }) });
+    }
+    // The public lab: no sign-in, same as the lab function in the cloud, but labelled as a local run.
+    if (req.method === 'POST' && url.pathname === '/api/lab') {
+      await labGate(doc, TABLE, { gapSeconds: 3 });
+      const result = await runLab({ doc, table: TABLE, ranOn: 'local', streamWaitMs: 8_000 });
+      console.log(`lab ${result.runId} ${result.ms} ms, re-route ${result.reroute.via} after ${result.reroute.heardAfterMs} ms`);
+      return send(res, 200, { ok: true, result });
     }
     if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
       const op = url.pathname.slice('/api/'.length);

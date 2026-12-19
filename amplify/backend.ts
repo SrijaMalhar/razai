@@ -17,8 +17,9 @@ import { expire } from './functions/expire/resource';
 import { telegram } from './functions/telegram/resource';
 import { voice } from './functions/voice/resource';
 import { track } from './functions/track/resource';
+import { lab } from './functions/lab/resource';
 
-const backend = defineBackend({ auth, data, rpc, stream, expire, telegram, voice, track });
+const backend = defineBackend({ auth, data, rpc, stream, expire, telegram, voice, track, lab });
 
 // Everything below lives in the data stack, next to the API and the three functions.
 const stack = backend.data.stack;
@@ -28,6 +29,7 @@ const expireFn = backend.expire.resources.lambda;
 const telegramFn = backend.telegram.resources.lambda;
 const voiceFn = backend.voice.resources.lambda;
 const trackFn = backend.track.resources.lambda;
+const labFn = backend.lab.resources.lambda;
 
 // ------------------------------------------------------------------ sign-in that lasts a drive night
 // A volunteer can be out of signal for a long stretch. With Cognito's default 1-hour tokens the app would
@@ -56,10 +58,10 @@ table.addGlobalSecondaryIndex({
   projectionType: ProjectionType.ALL,
 });
 
-for (const fn of [rpcFn, streamFn, expireFn, telegramFn, voiceFn]) table.grantReadWriteData(fn);
+for (const fn of [rpcFn, streamFn, expireFn, telegramFn, voiceFn, labFn]) table.grantReadWriteData(fn);
 // The donor page's lookup is public, so its function can only read.
 table.grantReadData(trackFn);
-for (const f of [backend.rpc, backend.stream, backend.expire, backend.telegram, backend.voice, backend.track]) f.addEnvironment('RAZAI_TABLE', table.tableName);
+for (const f of [backend.rpc, backend.stream, backend.expire, backend.telegram, backend.voice, backend.track, backend.lab]) f.addEnvironment('RAZAI_TABLE', table.tableName);
 
 // ------------------------------------------------------------------ 20-minute holds: one EventBridge schedule per claim
 const groupName = `razai-holds-${Names.uniqueResourceName(stack, { maxLength: 40 }).toLowerCase()}`.slice(0, 64);
@@ -134,6 +136,15 @@ const donorLookup = new FunctionUrl(stack, 'DonorLookup', {
   function: trackFn,
   authType: FunctionUrlAuthType.NONE,
   cors: { allowedOrigins: ['*'], allowedMethods: [HttpMethod.GET], maxAge: Duration.hours(1) },
+});
+
+// ------------------------------------------------------------------ public lab: "Try to break it"
+// No sign-in, POST only. Each run writes a throwaway drive under its own keys, races it, and deletes it again;
+// labGate (one conditional write) keeps it to one run every 15 seconds and 60 an hour.
+const labUrl = new FunctionUrl(stack, 'Lab', {
+  function: labFn,
+  authType: FunctionUrlAuthType.NONE,
+  cors: { allowedOrigins: ['*'], allowedMethods: [HttpMethod.POST], allowedHeaders: ['content-type'], maxAge: Duration.hours(1) },
 });
 
 const webhook = new FunctionUrl(stack, 'TelegramWebhook', { function: telegramFn, authType: FunctionUrlAuthType.NONE });
@@ -237,6 +248,8 @@ backend.addOutput({
     telegramWebhookUrl: webhook.url,
     // Read by the web app's donor page (#/track).
     donorLookupUrl: donorLookup.url,
+    // Read by the web app's lab page (#/lab).
+    labUrl: labUrl.url,
     telegramSecretArn: botSecret.secretArn,
     // Read by scripts/check-cloud.ts to report on hold timers and receipt subscriptions.
     holdScheduleGroup: holdGroup.ref,

@@ -20,6 +20,14 @@ interface StreamEvent {
 }
 
 const L = ledger();
+// A public lab run (#/lab) is a drive of its own; its re-routes are planned with a ledger for that drive.
+const labLedgers = new Map<string, ReturnType<typeof ledger>>();
+const ledgerFor = (driveId: string) => {
+  if (!driveId.startsWith('LAB-')) return undefined;
+  if (!labLedgers.has(driveId)) labLedgers.set(driveId, ledger({ driveId }));
+  if (labLedgers.size > 50) labLedgers.delete(labLedgers.keys().next().value!);
+  return labLedgers.get(driveId);
+};
 
 export const handler = async (event: StreamEvent) => {
   const records = event.Records.map((r) => ({
@@ -29,6 +37,7 @@ export const handler = async (event: StreamEvent) => {
   }));
   const actions = await handleStream(records, {
     ledger: L,
+    ledgerFor,
     publish,
     onVerified: async (b) => {
       const shelter = b.shelterId ? await L.shelter(b.shelterId) : undefined;
@@ -37,6 +46,7 @@ export const handler = async (event: StreamEvent) => {
       await sendReceipt(b as typeof b & { donorEmail: string }, shelter?.name ?? 'the shelter', tempC);
     },
     onSuggested: async (sug) => {
+      if (sug.volunteerId.startsWith('lab-')) return; // lab volunteers are made up; nobody to tell
       const [bundle, from, to] = await Promise.all([L.getBundle(sug.bundleId), L.shelterName(sug.fromShelterId), L.shelterName(sug.toShelterId)]);
       if (bundle) await alertUser(L, sug.volunteerId, redirectAlert(sug, bundle, from ?? 'Your shelter', to ?? 'Another shelter'));
     },

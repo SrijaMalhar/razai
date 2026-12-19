@@ -118,9 +118,10 @@ export const holdTimers: HoldScheduler = {
 
 export const forecasts = new OpenMeteoForecasts();
 
-export function ledger(opts: { withTimers?: boolean } = {}): Ledger {
+export function ledger(opts: { withTimers?: boolean; driveId?: string } = {}): Ledger {
   return new Ledger({
     doc,
+    driveId: opts.driveId,
     table: env('RAZAI_TABLE'),
     holdMinutes: Number(process.env.RAZAI_HOLD_MINUTES ?? 20),
     scheduler: opts.withTimers ? holdTimers : undefined,
