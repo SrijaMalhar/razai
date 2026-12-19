@@ -11,7 +11,7 @@
  * After each step it reads the books back and checks they balance. Everything it wrote is deleted at the end.
  * It never touches the real drive: every record lives under its own drive id and its own keys.
  */
-import { BatchWriteCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, GetCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { checkBalance } from './balance.js';
 import { RazaiError } from './errors.js';
 import { GSI1 } from './keys.js';
@@ -69,6 +69,8 @@ export interface LabReport {
     shelter: string;
     taps: LabTap[];
     winner?: string;
+    /** Taps told "Lots of claims at once. Tap again." that tapped again (counted over both races). */
+    retapped: number;
     stoppedByTransaction: number;
     sawItTaken: number;
     claimMs: { p50: number; p99: number; max: number };
@@ -191,10 +193,20 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
 
     // ---------------------------------------------------------------- 1. every volunteer taps the same bundle
     let order = 0;
+    let retapped = 0;
     const tap = async (volunteerId: string, bundleId: string, shelterId: string, req: string): Promise<LabTap> => {
       const started = performance.now();
+      const claim = () => ledger.claim({ bundleId, shelterId, volunteerId, requestId: `lab-${runId}-${req}-${volunteerId}` });
       try {
-        await ledger.claim({ bundleId, shelterId, volunteerId, requestId: `lab-${runId}-${req}-${volunteerId}` });
+        // "Lots of claims at once. Tap again." is what the phone says when DynamoDB kept reporting the item busy;
+        // a person taps again, so the lab does too, once, with the same request id.
+        await claim().catch((e) => {
+          if (e instanceof RazaiError && e.code === 'BUSY_RETRY') {
+            retapped++;
+            return claim();
+          }
+          throw e;
+        });
         return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome: 'GOT_IT', message: 'Yours. Pick it up within 20 minutes.', ms: ms(started), order: ++order };
       } catch (e) {
         const code = e instanceof RazaiError ? e.code : 'ERROR';
@@ -206,6 +218,10 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
         return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome, stage, check: CHECKS[outcome], message, ms: ms(started), order: ++order };
       }
     };
+
+    // Every phone already has the app open: one connection per volunteer is opened before the taps, so all of them
+    // leave together instead of waiting on a TLS handshake each. (A cheap read of the lab's own gate record.)
+    await Promise.all(vols.map(() => deps.doc.send(new GetCommand({ TableName: deps.table, Key: { PK: 'LAB#GATE', SK: 'LAST' } })).catch(() => undefined)));
 
     const raceBundle = bundleIds[0]!;
     const raceTaps = await Promise.all(vols.map((v) => tap(v.id, raceBundle, first.id, 'race')));
@@ -287,6 +303,7 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
         shelter: first.name,
         taps: raceTaps,
         winner: winnerTap?.volunteer,
+        retapped,
         stoppedByTransaction: raceTaps.filter((t) => t.outcome === 'BUNDLE_TAKEN' && t.stage === 'transaction').length,
         sawItTaken: raceTaps.filter((t) => t.outcome === 'BUNDLE_TAKEN' && t.stage === 'read').length,
         claimMs: percentiles(raceTaps.map((t) => t.ms)),
@@ -392,26 +409,26 @@ export async function removeLab(doc: DynamoDBDocumentClient, table: string, driv
 }
 
 /**
- * Keeps the public lab from being used to hammer the table: at most one run every `gapSeconds` across everyone,
- * and `perHour` runs in any clock hour. Both are single conditional writes, so two presses at once can't both pass.
+ * Keeps the public lab from being used to hammer the table: one run at a time, then `gapSeconds` of quiet after it ends
+ * (labDone), and `perHour` runs in any clock hour. A run that never reports back frees the lab after 90 seconds anyway.
+ * Each is a single conditional write, so two presses at once can't both pass.
  */
-export async function labGate(doc: DynamoDBDocumentClient, table: string, opts: { now?: Date; gapSeconds?: number; perHour?: number } = {}): Promise<void> {
+export async function labGate(doc: DynamoDBDocumentClient, table: string, opts: { now?: Date; perHour?: number } = {}): Promise<void> {
   const now = opts.now ?? new Date();
-  const gap = opts.gapSeconds ?? 15;
   const hour = now.toISOString().slice(0, 13);
   try {
     await doc.send(
       new UpdateCommand({
         TableName: table,
         Key: { PK: 'LAB#GATE', SK: 'LAST' },
-        UpdateExpression: 'SET lastAt = :now, kind = :k',
-        ConditionExpression: 'attribute_not_exists(lastAt) OR lastAt < :cut',
-        ExpressionAttributeValues: { ':now': now.toISOString(), ':cut': new Date(now.getTime() - gap * 1000).toISOString(), ':k': 'lab-gate' },
+        UpdateExpression: 'SET busyUntil = :until, kind = :k',
+        ConditionExpression: 'attribute_not_exists(busyUntil) OR busyUntil < :now',
+        ExpressionAttributeValues: { ':now': now.toISOString(), ':until': new Date(now.getTime() + 90_000).toISOString(), ':k': 'lab-gate' },
       }),
     );
   } catch (e) {
     if ((e as { name?: string }).name === 'ConditionalCheckFailedException') {
-      throw new RazaiError('BUSY_RETRY', `Someone else just ran the lab. Try again in ${gap} seconds.`);
+      throw new RazaiError('BUSY_RETRY', 'Someone else is running the lab right now. Try again in half a minute.');
     }
     throw e;
   }
@@ -432,6 +449,19 @@ export async function labGate(doc: DynamoDBDocumentClient, table: string, opts: 
     }
     throw e;
   }
+}
+
+/** A run finished (or failed): the lab opens again `gapSeconds` from now. */
+export async function labDone(doc: DynamoDBDocumentClient, table: string, opts: { now?: Date; gapSeconds?: number } = {}): Promise<void> {
+  const now = opts.now ?? new Date();
+  await doc.send(
+    new UpdateCommand({
+      TableName: table,
+      Key: { PK: 'LAB#GATE', SK: 'LAST' },
+      UpdateExpression: 'SET busyUntil = :until',
+      ExpressionAttributeValues: { ':until': new Date(now.getTime() + (opts.gapSeconds ?? 15) * 1000).toISOString() },
+    }),
+  );
 }
 
 async function waitFor<T>(read: () => Promise<T[]>, timeoutMs: number): Promise<T[]> {

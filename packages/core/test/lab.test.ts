@@ -4,7 +4,7 @@
  */
 import { ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { LAB, fillTapsFor, labGate, runLab, volunteerName, type LabReport } from '../src/lab.js';
+import { LAB, fillTapsFor, labDone, labGate, runLab, volunteerName, type LabReport } from '../src/lab.js';
 import { Ledger } from '../src/ledger.js';
 import { handleStream } from '../src/stream.js';
 import { RazaiError } from '../src/errors.js';
@@ -121,17 +121,25 @@ describe('lab sizes and names', () => {
 });
 
 describe('lab gate', () => {
-  it('lets one run through every 15 seconds and caps runs per hour', async () => {
+  it('lets one run at a time through, keeps it shut 15 seconds after the run ends, and caps runs per hour', async () => {
     const env = await freshLedger();
     try {
       const doc = env.ledger['doc'];
       const t = Date.parse('2026-12-19T12:00:00Z');
-      await labGate(doc, env.table, { now: new Date(t) });
-      await expect(labGate(doc, env.table, { now: new Date(t + 5_000) })).rejects.toMatchObject({ code: 'BUSY_RETRY' });
-      await labGate(doc, env.table, { now: new Date(t + 16_000) });
-      await expect(labGate(doc, env.table, { now: new Date(t + 40_000), perHour: 2 })).rejects.toThrow(RazaiError);
+      const at = (s: number) => new Date(t + s * 1000);
+      await labGate(doc, env.table, { now: at(0) });
+      // A long run is still going 40 seconds later: a second press is turned away.
+      await expect(labGate(doc, env.table, { now: at(40) })).rejects.toMatchObject({ code: 'BUSY_RETRY' });
+      await labDone(doc, env.table, { now: at(45) });
+      await expect(labGate(doc, env.table, { now: at(55) })).rejects.toMatchObject({ code: 'BUSY_RETRY' });
+      await labGate(doc, env.table, { now: at(61) });
+      // A run that never reports back frees the lab after 90 seconds.
+      await labGate(doc, env.table, { now: at(152), perHour: 3 });
+      await labDone(doc, env.table, { now: at(160) });
+      await expect(labGate(doc, env.table, { now: at(200), perHour: 3 })).rejects.toThrow(RazaiError);
+      await labDone(doc, env.table, { now: at(200) });
       // A new hour starts a new count.
-      await labGate(doc, env.table, { now: new Date(t + 3600_000), perHour: 2 });
+      await labGate(doc, env.table, { now: at(3600), perHour: 3 });
     } finally {
       await env.cleanup();
     }
