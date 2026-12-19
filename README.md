@@ -328,6 +328,12 @@ npm run check:cloud -- --rush    # also 50 simultaneous claims against the real 
 
 Each line says what was checked and what was found. It never prints a password, token or donor email.
 
+`check:cloud` reads the table directly. To test the path a phone takes, `npm run check:live` signs in through Cognito as the
+demo coordinator, a volunteer and a caretaker, and carries one 1-blanket bundle through AppSync the way the screens do: log it,
+claim it, scan the label, read the code off the caretaker's screen, type it at the gate, then check the seals, the books and the
+donor page. On the live stack on 19 December 2026 all 14 steps passed, each call taking 250 to 920 ms from a laptop in India to
+Sydney. It adds one demo bundle; `npm run seed:cloud -- --reset` puts the demo drive back.
+
 ## Running a real drive
 
 The live app starts with the labelled demo drive. To run a real one (your desk, a real shelter, your team):
@@ -347,7 +353,7 @@ like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
 npm test
 ```
 
-1,972 tests: 1,684 in the core (most against DynamoDB Local, so start it first) and 288 for the web screens. About 1,800 of them are
+1,996 tests: 1,684 in the core (most against DynamoDB Local, so start it first) and 312 for the web screens. About 1,800 of them are
 table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
 
 | Area | Tests | What each case checks |
