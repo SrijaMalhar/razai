@@ -192,7 +192,7 @@ const server = http.createServer(async (req, res) => {
     // The public lab: no sign-in, same as the lab function in the cloud, but labelled as a local run.
     if (req.method === 'POST' && url.pathname === '/api/lab') {
       await labGate(doc, TABLE, { gapSeconds: 3 });
-      const result = await runLab({ doc, table: TABLE, ranOn: 'local', streamWaitMs: 8_000 });
+      const result = await runLab({ doc, table: TABLE, ranOn: 'local', streamWaitMs: 8_000, volunteers: Number(url.searchParams.get('volunteers') ?? 250) });
       console.log(`lab ${result.runId} ${result.ms} ms, re-route ${result.reroute.via} after ${result.reroute.heardAfterMs} ms`);
       return send(res, 200, { ok: true, result });
     }
