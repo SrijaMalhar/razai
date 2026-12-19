@@ -27,6 +27,7 @@
     "./rush": "./src/rush.ts",
     "./voice": "./src/voice.ts",
     "./compare": "./src/compare.ts",
+    "./frostline": "./src/frostline.ts",
     "./runs": "./src/runs.ts",
     "./lab": "./src/lab.ts"
   }
