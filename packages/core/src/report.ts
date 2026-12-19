@@ -1,4 +1,5 @@
 import { checkBalance } from './balance.js';
+import { driveRoot } from './proof.js';
 import type { ForecastProvider } from './forecast.js';
 import type { Ledger } from './ledger.js';
 import type { NightReport } from './types.js';
@@ -56,7 +57,7 @@ export async function buildNightReport(ledger: Ledger, forecasts: ForecastProvid
     totals: { donated: t.donated, verified: t.verified, onTheWay: t.reserved + t.inTransit + t.handedOver, atDesks: t.available },
     needs: { met: asked.filter((n) => n.received >= n.requested).length, total: asked.length },
     beforeColdest: { items: before, of: beforeOf },
-    custody: { bundles: audit.bundles, steps: audit.steps, broken: audit.broken.length, unsealed: audit.unsealed },
+    custody: { bundles: audit.bundles, steps: audit.steps, broken: audit.broken.length, unsealed: audit.unsealed, root: driveRoot(snap.bundles).root || undefined },
     shelters: shelters.sort((a, b) => b.asked - b.received - (a.asked - a.received)),
   };
 }

@@ -50,9 +50,11 @@ describe('donations a donor can follow', () => {
     expect(delivered.deliveredAt).toBeTruthy();
     expect(view.bundles.find((x) => x.id === b!.id)?.stage).toBe('AT_DESK');
 
-    // Public page: no volunteer, no email, no delivery code.
+    // Public page: no volunteer's name, no email, no delivery code. The sealed steps carry the opaque account id
+    // that went into each seal, so the donor's phone can recompute it, and nothing else about the person.
     const text = JSON.stringify(view);
-    for (const secret of ['V1', 'Volunteer 1', 'donor@example.com', 'holderId', 'codeHash', 'codeSalt']) expect(text).not.toContain(secret);
+    for (const secret of ['Volunteer 1', 'donor@example.com', 'holderId', 'codeHash', 'codeSalt', incoming.code]) expect(text).not.toContain(secret);
+    expect(JSON.stringify(view.bundles.map(({ chain, ...rest }) => rest))).not.toContain('V1');
     expect(checkBalance(await ledger.snapshot()).violations).toEqual([]);
   });
 

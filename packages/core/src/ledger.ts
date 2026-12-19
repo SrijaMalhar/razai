@@ -13,6 +13,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { RazaiError, type RazaiErrorCode } from './errors.js';
 import { GSI1, K, strip } from './keys.js';
 import { CUSTODY_STEPS, sealOf, verifyCustody, type CustodyCheck } from './custody.js';
+import { driveRoot, proofFor, publicSteps } from './proof.js';
 import { hashCode, newDeliveryCode, newDonationCode, normalizeDonationCode, shortId } from './codes.js';
 import { roadKm, roadKmEstimate, roadMinutes } from './geo.js';
 import { scoreNeed, type Forecast } from './priority.js';
@@ -472,7 +473,10 @@ export class Ledger {
     const shelterIds = [...new Set(bundles.map((b) => b.shelterId).filter((id): id is string => !!id))];
     const shelters = new Map((await Promise.all(shelterIds.map((id) => this.get<Shelter>(K.shelter(id))))).filter((s): s is Shelter => !!s).map((s) => [s.id, s.name]));
     const point = await this.get<CollectionPoint>(K.point(donation.pointId));
-    const custody = new Map((await Promise.all(bundles.map(async (b) => [b.id, verifyCustody(b, await this.bundleHistory(b.id))] as const))));
+    const histories = new Map(await Promise.all(bundles.map(async (b) => [b.id, await this.bundleHistory(b.id)] as const)));
+    const custody = new Map(bundles.map((b) => [b.id, verifyCustody(b, histories.get(b.id)!)] as const));
+    // The root covers the whole drive, so a donor's bundles can be shown to sit inside the same root as everyone's.
+    const all = (await this.snapshot()).bundles;
     const stage: Record<Bundle['state'], DonationStage> = {
       AVAILABLE: 'AT_DESK',
       RESERVED: 'CLAIMED',
@@ -494,7 +498,10 @@ export class Ledger {
         pickedUpAt: b.state === 'AVAILABLE' || b.state === 'RESERVED' ? undefined : b.pickedUpAt,
         deliveredAt: b.state === 'VERIFIED' ? b.verifiedAt : undefined,
         custody: (({ steps, intact, seal, unsealed }) => ({ steps, intact, seal, unsealed }))(custody.get(b.id)!),
+        chain: publicSteps(histories.get(b.id)!),
+        proof: proofFor(all, b.id),
       })),
+      root: driveRoot(all),
     };
   }
 
