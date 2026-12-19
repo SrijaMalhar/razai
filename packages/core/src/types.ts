@@ -219,7 +219,26 @@ export interface DonationView {
     deliveredAt?: string;
     /** Whether the bundle's chain of custody checks out, step by step. */
     custody: { steps: number; intact: boolean; seal?: string; unsealed?: boolean };
+    /** The sealed steps themselves, so the donor's own phone can recompute every seal. Account ids, never names. */
+    chain?: PublicChainStep[];
+    /** The hashes from this bundle's latest seal up to the drive root. */
+    proof?: { side: 'L' | 'R'; hash: string }[];
   }[];
+  /** One SHA-256 root over every sealed bundle in the drive, as it stands now. */
+  root?: { root: string; bundles: number };
+}
+
+export interface PublicChainStep {
+  type: EventType;
+  at: string;
+  actor: string;
+  bundleId?: string;
+  shelterId?: string;
+  item?: Item;
+  qty?: number;
+  detail?: string;
+  prev: string;
+  seal: string;
 }
 
 /** Result of checking one bundle's chain of custody (see custody.ts). */
@@ -250,7 +269,7 @@ export interface NightReport {
   needs: { met: number; total: number };
   /** Items confirmed before each shelter's coldest hour, over all shelters with a forecast. */
   beforeColdest: { items: number; of: number };
-  custody: { bundles: number; steps: number; broken: number; unsealed: number };
+  custody: { bundles: number; steps: number; broken: number; unsealed: number; root?: string };
   shelters: {
     id: string;
     name: string;

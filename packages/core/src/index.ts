@@ -21,3 +21,4 @@ export * from './report.js';
 export * from './pilot.js';
 export * from './lab.js';
 export * from './frostline.js';
+export * from './proof.js';
