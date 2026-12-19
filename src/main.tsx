@@ -12,8 +12,10 @@ const found = import.meta.glob('../amplify_outputs.json', { eager: true, import:
 const outputs = Object.values(found)[0] as Record<string, unknown> | undefined;
 const CloudApp = lazy(() => import('./CloudApp'));
 // The donor page's public lookup: a Lambda function URL in the cloud, the local API otherwise.
-const custom = (outputs?.custom ?? {}) as { donorLookupUrl?: string };
+const custom = (outputs?.custom ?? {}) as { donorLookupUrl?: string; labUrl?: string };
 const lookupUrl = custom.donorLookupUrl ?? '/api/track';
+// The public lab (#/lab): a Lambda function URL in the cloud, the local API otherwise.
+const labUrl = custom.labUrl ?? '/api/lab';
 // The landing and the replay don't need the app itself, so it loads only when someone opens #/app.
 const LocalApp = lazy(() => import('./App').then((m) => ({ default: m.App })));
 
@@ -29,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Routes
       lookupUrl={lookupUrl}
+      labUrl={labUrl}
       app={
         <Suspense fallback={<div className="empty">Loading…</div>}>
           {outputs ? <CloudApp outputs={outputs} /> : <LocalApp />}
