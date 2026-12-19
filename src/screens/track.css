@@ -68,3 +68,30 @@
 .tr-seal { position: relative; margin: 18px 0 0; padding-left: 24px; font-size: 14px; color: var(--haldi); line-height: 1.45; }
 .tr-seal .knot { top: 3px; left: 0; right: auto; opacity: 1; }
 .tr-seal.bad { padding-left: 0; color: var(--madder-text); }
+
+/* Check it on this phone: seals recomputed in the browser, then the walk to the drive root */
+.cy { margin-top: 28px; padding-top: 22px; border-top: 1.5px dashed var(--seam); }
+.cy h2 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.cy-lede { color: var(--dim); font-size: 14.5px; line-height: 1.5; margin: 8px 0 14px; max-width: 34em; }
+.cy-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.cy-actions .lp-btn:disabled { opacity: 0.55; cursor: default; }
+.cy-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+.cy-head { display: flex; gap: 10px; align-items: baseline; font-size: 14.5px; }
+.cy-head .faint { color: var(--faint); font-size: 12.5px; }
+.cy-chain { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.cy-chain li { display: grid; grid-template-columns: 12px auto; column-gap: 6px; align-items: center; padding: 6px 9px; border-radius: 8px; background: var(--raat-2); border: 1px solid var(--seam); font-size: 12px; animation: cy-in 0.18s ease-out; }
+.cy-chain li i { grid-row: span 2; width: 10px; height: 10px; border-radius: 50%; border: 1.5px dashed currentColor; }
+.cy-chain li code { font-size: 10.5px; color: var(--faint); }
+.cy-chain li.ok { color: var(--hara); border-color: rgba(108, 197, 154, 0.4); }
+.cy-chain li.ok i { background: rgba(108, 197, 154, 0.35); }
+.cy-chain li.bad { color: var(--madder-text); border-color: rgba(208, 82, 90, 0.55); background: rgba(208, 82, 90, 0.08); }
+.cy-chain li span { color: var(--kapas); }
+.cy-verdict { margin: 6px 0 0; font-size: 13px; }
+.cy-verdict.ok { color: var(--hara); }
+.cy-verdict.bad { color: var(--madder-text); }
+.cy-summary { margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 14px; }
+.cy-summary.ok { background: var(--hara-soft, rgba(108, 197, 154, 0.14)); color: var(--hara); }
+.cy-summary.bad { background: rgba(208, 82, 90, 0.12); color: var(--madder-text); }
+.cy-root { margin: 14px 0 0; font-size: 12.5px; color: var(--faint); line-height: 1.5; }
+@keyframes cy-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .cy-chain li { animation: none; } }

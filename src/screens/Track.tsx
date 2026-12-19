@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { DonationStage, DonationView } from '@razai/core/types';
 import { clock, qtyLabel, ITEM_LABEL } from '../lib/format';
+import { CheckYourself } from '../components/CheckYourself';
 import './landing.css';
 import './track.css';
 
@@ -202,6 +203,7 @@ export function Track({ code: initial, lookupUrl, onOpenApp }: { code?: string; 
                   ))}
                 </ul>
               )}
+              <CheckYourself key={view.code} view={view} />
               {checkedAt && <p className="lp-note">Checked at {clock(new Date(checkedAt).toISOString())}. This page checks again every minute.</p>}
             </>
           ) : (
