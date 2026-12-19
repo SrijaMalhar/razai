@@ -4,6 +4,7 @@
  * between the app and the server. This one can.
  *
  *   npm run check:live
+ *   npm run check:live -- --notices    only check that live change notices reach a signed-in screen (writes nothing)
  *
  * Signs in with the demo accounts in .demo-accounts.local.json (written by seed:cloud). It adds three 1-blanket demo
  * bundles to the demo drive: one carried to a shelter (log, claim, scan, the caretaker's code, deliver), one whose
@@ -85,6 +86,7 @@ function listen() {
   const started = Date.now();
   const seen: Change[] = [];
   const waiting: { match: (c: Change) => boolean; done: (c?: Change) => void }[] = [];
+  let failure: string | undefined;
   const sub = (client.graphql({ query: ON_CHANGE }) as unknown as {
     subscribe(o: { next: (v: Gql) => void; error: (e: unknown) => void }): { unsubscribe(): void };
   }).subscribe({
@@ -95,7 +97,10 @@ function listen() {
       seen.push(change);
       for (const w of waiting.splice(0)) (w.match(change) ? w.done(change) : waiting.push(w));
     },
-    error: () => undefined,
+    error: (e) => {
+      const errs = (e as { error?: { errors?: { message?: string }[] }; errors?: { message?: string }[] })?.error?.errors ?? (e as { errors?: { message?: string }[] })?.errors;
+      failure = errs?.map((x) => x.message).join('; ') || (e instanceof Error ? e.message : JSON.stringify(e));
+    },
   });
   return {
     first: (match: (c: Change) => boolean, timeoutMs: number) =>
@@ -106,21 +111,44 @@ function listen() {
         setTimeout(() => done(undefined), timeoutMs);
       }),
     stop: () => sub.unsubscribe(),
+    error: () => failure,
   };
 }
 
+const PUBLISH = `mutation P($driveId: String!, $kind: String!, $at: String!) { publishChange(driveId: $driveId, kind: $kind, at: $at) { driveId kind at bundleId shelterId } }`;
+
+/**
+ * Where do live notices stop? Signed in as the coordinator (the one person allowed to call publishChange directly),
+ * subscribe, then publish a notice by hand. If it arrives, the subscription works and the fault is in what the
+ * Lambdas send; if it doesn't, the subscription itself is the problem.
+ */
+async function noticeProbe() {
+  const heard = listen();
+  await sleep(2_000);
+  const t = Date.now();
+  try {
+    await client.graphql({ query: PUBLISH, variables: { driveId: 'default', kind: 'check-live', at: new Date().toISOString() } });
+    ok('Publish a notice by hand (coordinator)', `${Date.now() - t} ms`);
+  } catch (e) {
+    bad('Publish a notice by hand (coordinator)', (e as Gql)?.errors?.[0]?.message ?? String(e));
+  }
+  const got = await heard.first((c) => c.kind === 'check-live', 10_000);
+  got ? ok('The subscription hears it', `after ${got.ms} ms`) : bad('The subscription hears it', heard.error() ?? 'nothing within 10 s, and no error from the subscription');
+  heard.stop();
+}
+
 /** The hold's own timer on EventBridge Scheduler. Needs AWS credentials (aws login); skipped without them. */
-async function holdTimer(bundleId: string, shouldExist: boolean) {
+async function holdTimer(bundleId: string, shouldExist: boolean, gone = 'Hold timer removed at pickup') {
   const group = outputs.custom?.holdScheduleGroup;
   if (!group) return console.log('  note  Hold timer: no holdScheduleGroup in amplify_outputs.json');
   const { SchedulerClient, GetScheduleCommand } = await import('@aws-sdk/client-scheduler');
   const scheduler = new SchedulerClient({ region: outputs.custom?.region ?? outputs.auth?.aws_region });
   try {
     const s = await scheduler.send(new GetScheduleCommand({ Name: `hold-${bundleId}`, GroupName: group }));
-    shouldExist ? ok('Hold timer set on EventBridge Scheduler', s.ScheduleExpression ?? '') : bad('Hold timer removed at pickup', 'still scheduled');
+    shouldExist ? ok('Hold timer set on EventBridge Scheduler', s.ScheduleExpression ?? '') : bad(gone, 'still scheduled');
   } catch (e) {
     const name = (e as Error).name;
-    if (name === 'ResourceNotFoundException') shouldExist ? bad('Hold timer set on EventBridge Scheduler', 'no schedule for this hold') : ok('Hold timer removed at pickup');
+    if (name === 'ResourceNotFoundException') shouldExist ? bad('Hold timer set on EventBridge Scheduler', 'no schedule for this hold') : ok(gone);
     else console.log(`  note  Hold timer not checked (${name}: sign in with aws login to include it)`);
   }
 }
@@ -150,6 +178,8 @@ async function main() {
 
   console.log('\nCoordinator, at the desk');
   await as(coordinator);
+  await noticeProbe();
+  if (process.argv.includes('--notices')) return;
   const dash = await step('Dashboard (query)', () => call<Dashboard>('view', 'dashboard'), (d) => `${d.snapshot.shelters.length} shelters`);
   const target = dash.snapshot.needs.find((n) => n.item === 'BLANKET' && n.remaining >= 1 && accounts.some((a) => a.role === 'caretaker' && a.name === `Caretaker, ${dash.snapshot.shelters.find((s) => s.id === n.shelterId)?.name}`));
   const point = dash.snapshot.points[0];
@@ -180,7 +210,7 @@ async function main() {
   const heard = listen();
   await step('Claim (mutation)', () => call<{ holdExpiresAt: string }>('act', 'claim', { bundleId: logged.id, shelterId: shelter.id, requestId: randomUUID() }), () => 'held for 20 minutes');
   const notice = await heard.first((c) => c.bundleId === logged.id, 15_000);
-  notice ? ok('Open screens hear about it (subscription)', `"${notice.kind}" after ${notice.ms} ms`) : bad('Open screens hear about it (subscription)', 'no change notice within 15 s');
+  notice ? ok('Open screens hear about it (subscription)', `"${notice.kind}" after ${notice.ms} ms`) : bad('Open screens hear about it (subscription)', heard.error() ?? 'no change notice within 15 s');
   heard.stop();
   await holdTimer(logged.id, true);
   await step('Scan the label (mutation)', () => call<{ state: string }>('act', 'pickup', { bundleId: logged.id, scannedId: logged.id, requestId: randomUUID() }), (b) => b.state);
@@ -259,7 +289,7 @@ async function main() {
   await as(volunteer);
   await step('Claim it (mutation)', () => call('act', 'claim', { bundleId: third.id, shelterId: shelter.id, requestId: randomUUID() }), () => 'held');
   await step('Give it back (mutation)', () => call<boolean>('act', 'release', { bundleId: third.id }), (r) => (r ? 'back in the pool' : 'nothing to release'));
-  await holdTimer(third.id, false);
+  await holdTimer(third.id, false, 'Hold timer removed when given back');
   await signOut().catch(() => undefined);
 
   console.log('\nTelegram webhook');
@@ -277,6 +307,8 @@ main()
     else if (!failures) bad('Stopped', e.message);
   })
   .finally(() => {
-    console.log(failures ? `\n${failures} problem(s). The first one is where it stopped.` : '\nThe live site handled a delivery, a mid-ride re-route and a give-back end to end. To restore the demo drive exactly: npm run seed:cloud -- --reset');
+    console.log(failures ? `\n${failures} problem(s). The first one is where it stopped.` : process.argv.includes('--notices')
+          ? '\nLive change notices reach a signed-in screen.'
+          : '\nThe live site handled a delivery, a mid-ride re-route and a give-back end to end. To restore the demo drive exactly: npm run seed:cloud -- --reset');
     process.exit(failures ? 1 : 0);
   });
