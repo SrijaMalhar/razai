@@ -331,8 +331,12 @@ Each line says what was checked and what was found. It never prints a password, 
 `check:cloud` reads the table directly. To test the path a phone takes, `npm run check:live` signs in through Cognito as the
 demo coordinator, a volunteer and a caretaker, and carries one 1-blanket bundle through AppSync the way the screens do: log it,
 claim it, scan the label, read the code off the caretaker's screen, type it at the gate, then check the seals, the books and the
-donor page. On the live stack on 19 December 2026 all 14 steps passed, each call taking 250 to 920 ms from a laptop in India to
-Sydney. It adds one demo bundle; `npm run seed:cloud -- --reset` puts the demo drive back.
+donor page. It also listens on the live subscription while it works, checks the EventBridge hold timer is set at claim and
+removed at pickup, lowers a shelter's need mid-ride to see the stream offer a re-route, gives a bundle back, and sends an
+unsigned message to the Telegram webhook to make sure it is refused. On the live stack on 19 December 2026 all 33 steps
+passed: the claim notice reached the other phone in 2.5 s, the re-route was offered 0.5 s after the need changed, the custody
+audit found 62 steps with none changed, and each call took 270 to 790 ms from a laptop in India to Sydney. It adds a few demo
+bundles; `npm run seed:cloud -- --reset` puts the demo drive back.
 
 ## Running a real drive
 
