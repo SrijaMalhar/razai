@@ -49,8 +49,16 @@ async function main() {
     botToken?: string;
     webhookSecret: string;
   };
-  const token = process.env.TELEGRAM_BOT_TOKEN || (await askHidden('Paste the bot token from @BotFather (input hidden): '));
-  if (!/^\d+:[\w-]{20,}$/.test(token)) throw new Error('That does not look like a bot token (expected 123456:ABC...).');
+  const typed = process.env.TELEGRAM_BOT_TOKEN || (await askHidden('Paste the bot token from @BotFather (input hidden): '));
+  // Pick the token out of whatever was pasted: Terminal's paste markers, a stray space, or BotFather's whole message.
+  const token = typed.match(/\d{5,}:[\w-]{30,}/)?.[0] ?? '';
+  if (!token) {
+    throw new Error(
+      typed
+        ? `That does not look like a bot token (got ${typed.length} characters, expected 123456789:AAH...). In BotFather, tap the token once to copy it.`
+        : 'Nothing was pasted. Copy the token in Telegram first (tap it once in BotFather\'s message), then run this again.',
+    );
+  }
 
   const me = await telegram<{ username: string }>(token, 'getMe');
   await sm.send(new PutSecretValueCommand({ SecretId: arn, SecretString: JSON.stringify({ ...current, botToken: token, botUsername: me.username }) }));
