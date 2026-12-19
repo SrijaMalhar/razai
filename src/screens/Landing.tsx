@@ -14,8 +14,8 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
           <span className="lp-hi" lang="hi">रज़ाई</span>
         </a>
         <nav>
+          <a href="#/lab">Try to break it</a>
           <a href="#/demo">Watch a night</a>
-          <a href="#how">How it holds up</a>
           <a href="#/track">Track a donation</a>
           <a href="#/report">Tonight's report</a>
           <button className="lp-link" onClick={onOpenApp}>Open Razai</button>
@@ -34,10 +34,13 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
             rider and one destination, and counts it only when the shelter confirms it arrived.
           </p>
           <div className="lp-cta">
-            <a className="lp-btn main" href="#/demo">Watch a drive night</a>
-            <button className="lp-btn alt" onClick={onOpenApp}>Try it as a volunteer</button>
+            <a className="lp-btn main" href="#/lab">Try to break it</a>
+            <a className="lp-btn alt" href="#/demo">Watch a drive night</a>
           </div>
-          <p className="lp-note">The replay needs no sign-in. It was recorded through the real app on demo data.</p>
+          <p className="lp-note">
+            Neither needs a sign-in. The first throws fifty claims at the live AWS backend; the replay was recorded through the real
+            app on demo data.
+          </p>
         </section>
 
         <section className="lp-duel" aria-label="The same moment in a group chat and in Razai">
@@ -95,6 +98,7 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
         <div><b>142 taps from 50 phones at once</b> on the live AWS stack</div>
         <div><b>0 bundles</b> promised to two people</div>
         <div><b>Every item accounted for</b>, checked on every change</div>
+        <a className="lp-proof-run" href="#/lab">Run it yourself</a>
       </section>
 
       <section className="lp-why" aria-labelledby="lp-why-h">
