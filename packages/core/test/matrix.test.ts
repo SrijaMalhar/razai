@@ -166,6 +166,7 @@ describe('who may call what', () => {
     ['me', {}, ['coordinator', 'volunteer', 'caretaker']],
     ['dashboard', {}, ['coordinator', 'volunteer', 'caretaker']],
     ['compare', {}, ['coordinator']],
+    ['frostline', {}, ['coordinator']],
     ['myRuns', {}, ['volunteer']],
     ['incoming', { shelterId: 'S-SKK' }, ['coordinator', 'caretaker']],
     ['bundleHistory', { bundleId: 'B-ROLE' }, ['coordinator']],
@@ -189,7 +190,7 @@ describe('who may call what', () => {
   it.each(volunteerWrites.flatMap((op) => (['coordinator', 'caretaker'] as Role[]).map((r) => [op, r] as const)))('%s is refused for a %s', async (op, role) => {
     await expect(svc.call(op, { bundleId: 'B-1', requestId: 'r', code: '1234', scannedId: 'B-1', available: true }, caller(role))).rejects.toMatchObject({ code: 'NOT_HOLDER' });
   });
-  it.each([['logBundle'], ['rushTest'], ['compare'], ['auditCustody']])('%s is refused for volunteers and caretakers', async (op) => {
+  it.each([['logBundle'], ['rushTest'], ['compare'], ['frostline'], ['auditCustody']])('%s is refused for volunteers and caretakers', async (op) => {
     for (const role of ['volunteer', 'caretaker'] as Role[]) {
       await expect(svc.call(op, { pointId: 'P-HOSTEL', item: 'BLANKET', qty: 1, requestId: 'r' }, caller(role))).rejects.toMatchObject({ code: 'NOT_HOLDER' });
     }
@@ -207,7 +208,7 @@ describe('who may call what', () => {
   });
 
   const writes: [string, boolean][] = [
-    ['me', false], ['dashboard', false], ['compare', false], ['myRuns', false], ['incoming', false], ['bundleHistory', false],
+    ['me', false], ['dashboard', false], ['compare', false], ['frostline', false], ['myRuns', false], ['incoming', false], ['bundleHistory', false],
     ['custody', false], ['auditCustody', false], ['logBundle', true], ['openDonation', true], ['setNeed', true], ['rushTest', true],
     ['telegramLinkCode', true], ['reconfirmNeed', true], ['confirmReceived', true], ['claim', true], ['setAvailable', true],
     ['release', true], ['pickup', true], ['verify', true], ['handOver', true], ['acceptRedirect', true], ['declineRedirect', true],

@@ -157,6 +157,8 @@ export interface RunOption {
   qty: number;
   km: number;
   priority: Priority;
+  /** Set when this is the volunteer's run in tonight's Frostline plan. */
+  planned?: { arriveAt: string; beforeColdest: boolean };
 }
 
 /**

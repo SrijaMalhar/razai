@@ -3,9 +3,10 @@ import type { ForecastProvider } from './forecast.js';
 import { RazaiError, isBusyError } from './errors.js';
 import { checkBalance } from './balance.js';
 import { detectEscalations } from './escalations.js';
-import { rankNeeds, suggestRuns } from './priority.js';
+import { rankNeeds, scoreNeed, suggestRuns, type RunOption } from './priority.js';
 import { rushTest } from './rush.js';
 import { compareCoordination } from './compare.js';
+import { planNight } from './frostline.js';
 import { distanceSource } from './geo.js';
 import { normalizeDonationCode } from './codes.js';
 import { ITEMS, type CollectionPoint, type Item, type Role, type Shelter } from './types.js';
@@ -86,6 +87,47 @@ function shelterFor(caller: Caller, input: Record<string, unknown>): string {
   return str(input, 'shelterId');
 }
 
+/**
+ * Puts this volunteer's run from tonight's Frostline plan at the top of their list, marked as part of the plan.
+ * Free volunteers are lined up by id and the plan's runs by cold at stake, so each phone is offered a different
+ * planned run rather than everyone racing for the same one. The claim itself is unchanged.
+ */
+export function withPlannedRun(
+  volunteerId: string,
+  snap: Awaited<ReturnType<Ledger['snapshot']>>,
+  now: string,
+  forecasts: Parameters<typeof planNight>[1]['forecasts'],
+  options: RunOption[],
+): RunOption[] {
+  const free = snap.volunteers.filter((v) => v.available !== false && !v.activeBundleId).map((v) => v.id).sort();
+  const index = free.indexOf(volunteerId);
+  if (index < 0) return options;
+  let plan: ReturnType<typeof planNight>;
+  try {
+    plan = planNight(snap, { now, forecasts, riders: free.length });
+  } catch (e) {
+    // A plan is a suggestion. If it can't be made, the volunteer still gets the ranked runs.
+    console.error('[frostline]', e);
+    return options;
+  }
+  const trip = plan.trips[index];
+  const bundle = trip && snap.bundles.find((b) => b.id === trip.bundleId);
+  const shelter = trip && snap.shelters.find((s) => s.id === trip.shelterId);
+  const need = trip && snap.needs.find((n) => n.shelterId === trip.shelterId && n.item === trip.item);
+  if (!trip || !bundle || !shelter || !need) return options;
+  const planned: RunOption = {
+    bundleId: bundle.id,
+    pointId: bundle.pointId,
+    shelterId: shelter.id,
+    item: bundle.item,
+    qty: bundle.qty,
+    km: trip.km,
+    priority: scoreNeed({ shelter, need, now, forecast: forecasts[shelter.id], distanceKm: trip.km }),
+    planned: { arriveAt: trip.arriveAt, beforeColdest: trip.beforeColdest },
+  };
+  return [planned, ...options.filter((o) => !(o.shelterId === planned.shelterId && o.item === planned.item))].slice(0, options.length || 1);
+}
+
 export class RazaiService {
   private readonly ops: Record<string, { write: boolean; run: Handler }>;
 
@@ -99,6 +141,15 @@ export class RazaiService {
           requireRole(caller, 'coordinator');
           const snap = await L.snapshot();
           return compareCoordination(snap, { now: this.now(), forecasts: await deps.forecasts.get(snap.shelters) });
+        },
+      },
+      frostline: {
+        write: false,
+        run: async (_input, caller) => {
+          requireRole(caller, 'coordinator');
+          const snap = await L.snapshot();
+          const [forecasts] = await Promise.all([deps.forecasts.get(snap.shelters), deps.roads?.refresh(snap.points, snap.shelters)]);
+          return planNight(snap, { now: this.now(), forecasts });
         },
       },
       me: {
@@ -147,16 +198,22 @@ export class RazaiService {
             redirects: snap.suggestions.filter((s) => s.volunteerId === caller.userId && s.status === 'OPEN'),
             options: active || !available
               ? []
-              : suggestRuns({
-                  from: optPoint(input),
-                  bundles: snap.bundles,
-                  points: snap.points,
-                  shelters: snap.shelters,
-                  needs: snap.needs,
-                  now: this.now(),
+              : withPlannedRun(
+                  caller.userId,
+                  snap,
+                  this.now(),
                   forecasts,
-                  limit: 3,
-                }),
+                  suggestRuns({
+                    from: optPoint(input),
+                    bundles: snap.bundles,
+                    points: snap.points,
+                    shelters: snap.shelters,
+                    needs: snap.needs,
+                    now: this.now(),
+                    forecasts,
+                    limit: 3,
+                  }),
+                ),
             shelters: snap.shelters,
             points: snap.points,
             distances: distanceSource(),
