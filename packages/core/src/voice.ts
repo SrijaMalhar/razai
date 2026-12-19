@@ -74,7 +74,8 @@ const NUMBER_WORDS: Record<string, number> = {
 };
 
 const ADD = /(और|aur|more|extra|अतिरिक्त|zyada|ज़्यादा|ज्यादा)/i;
-const REDUCE = /(कम|kam\b|less|fewer|reduce|घटा|nahi chahiye|नहीं चाहिए|no longer)/i;
+// "कम" only as a word of its own: "कम्बल" (blanket) starts with the same letters.
+const REDUCE = /((?<![\u0900-\u097F])कम(?![\u0900-\u097F])|kam\b|less|fewer|reduce|घटा|nahi chahiye|नहीं चाहिए|no longer)/i;
 
 function numberIn(text: string): number | undefined {
   const digits = text.match(/\d{1,3}/);
@@ -91,11 +92,20 @@ function numberIn(text: string): number | undefined {
  * so "20 more blankets and 10 thermals" gives two changes.
  */
 export function parseNeedKeywords(text: string): NeedChange[] {
-  const parts = text
+  const pieces = text
     .replace(/[०-९]/g, (d) => String('०१२३४५६७८९'.indexOf(d)))
-    .split(/[.।!?\n;]+|\s(?:and|aur|और|तथा)\s(?=\S*\s*\d|\S+\s+(?:कंबल|blanket|jacket|जैकेट|thermal|थर्मल))/i)
-    .map((p) => p.trim())
-    .filter(Boolean);
+    .split(/([.।!?\n;]+|\s(?:and|aur|और|तथा)\s(?=\S*\s*\d|\S+\s+(?:कंबल|blanket|jacket|जैकेट|thermal|थर्मल)))/i);
+  const parts: string[] = [];
+  const hasItem = (p: string) => ITEM_WORDS.some(([, re]) => re.test(p));
+  for (let i = 0; i < pieces.length; i += 2) {
+    const part = (pieces[i] ?? '').trim();
+    const joiner = pieces[i - 1] ?? '';
+    const last = parts[parts.length - 1];
+    // "12 aur child jacket": a bare number, then "and/more", then the item. That "aur" meant "more", not a new item.
+    if (last !== undefined && /\S/.test(joiner) && !/[.।!?\n;]/.test(joiner) && numberIn(last) !== undefined && !hasItem(last) && hasItem(part) && numberIn(part) === undefined) {
+      parts[parts.length - 1] = `${last}${joiner}${part}`;
+    } else if (part) parts.push(part);
+  }
   const out: NeedChange[] = [];
   for (const part of parts) {
     const hit = ITEM_WORDS.find(([, re]) => re.test(part));
