@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Incoming, Item, Need, Shelter } from '@razai/core/types';
 import { useAction, useLive } from '../api/useLive';
 import { TelegramLink } from '../components/TelegramLink';
+import { VoiceNeed } from '../components/VoiceNeed';
 import { QuiltGauge } from '../components/ShelterRail';
 import { newRequestId } from '../api/session';
 import { ITEMS, ago, clock } from '../lib/format';
@@ -179,6 +180,13 @@ export function Caretaker() {
 
       <div>
         <div className="section-title">{t('What you need tonight', 'आज रात आपको क्या चाहिए')}</div>
+        <VoiceNeed
+          needs={data.needs}
+          busy={!!busy}
+          onApply={async (item, to) => {
+            await save(item, to);
+          }}
+        />
         {ITEMS.map((item) => (
           <NeedRow
             key={item}
