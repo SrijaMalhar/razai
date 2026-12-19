@@ -1,6 +1,6 @@
 import type { Ledger } from './ledger.js';
 import type { ForecastProvider } from './forecast.js';
-import { RazaiError } from './errors.js';
+import { RazaiError, isBusyError } from './errors.js';
 import { checkBalance } from './balance.js';
 import { detectEscalations } from './escalations.js';
 import { rankNeeds, suggestRuns } from './priority.js';
@@ -403,5 +403,6 @@ export class RazaiService {
 /** Errors the client may show as-is. Anything else is logged and reported as a generic failure. */
 export function toClientError(e: unknown): { code: string; message: string; detail?: unknown } {
   if (e instanceof RazaiError) return { code: e.code, message: e.message, detail: e.detail?.holderId ? { holderId: e.detail.holderId } : undefined };
+  if (isBusyError(e)) return { code: 'BUSY_RETRY', message: 'Lots of claims at once. Tap again.' };
   return { code: 'INTERNAL', message: 'Something went wrong on our side. Refresh to see the latest state.' };
 }

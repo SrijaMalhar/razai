@@ -11,13 +11,13 @@
  * After each step it reads the books back and checks they balance. Everything it wrote is deleted at the end.
  * It never touches the real drive: every record lives under its own drive id and its own keys.
  */
-import { BatchWriteCommand, GetCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, BatchWriteCommand, GetCommand, QueryCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { checkBalance } from './balance.js';
-import { RazaiError } from './errors.js';
-import { GSI1 } from './keys.js';
+import { RazaiError, isBusyError } from './errors.js';
+import { GSI1, K, strip } from './keys.js';
 import { Ledger } from './ledger.js';
 import { percentiles } from './rush.js';
-import type { Item, Snapshot } from './types.js';
+import type { Bundle, CollectionPoint, DriveTotals, Item, Need, RedirectSuggestion, Shelter, Snapshot, Volunteer } from './types.js';
 
 export type LabOutcome = 'GOT_IT' | 'BUNDLE_TAKEN' | 'NEED_FILLED' | 'VOLUNTEER_BUSY' | 'BUSY_RETRY' | 'ERROR';
 
@@ -37,6 +37,10 @@ export interface LabTap {
   ms: number;
   /** Order in which the answers came back, from 1. */
   order: number;
+  /** How many times this volunteer was told "tap again" before the answer above. */
+  retaps?: number;
+  /** For an unexpected failure only: the error's name, so it can be looked into. */
+  error?: string;
 }
 
 export interface LabBooks {
@@ -180,6 +184,19 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
   for (const v of vols) keys.add(`VOL#${v.id}`);
   for (const b of bundleIds) keys.add(`BUNDLE#${b}`);
 
+  // The books are read item by item with strongly consistent reads of every record the lab wrote. The drive index
+  // (GSI1) the app's dashboard reads from is eventually consistent, so right after a write it can briefly show half a
+  // change; checking the books against it would report a problem that isn't there.
+  const read = (riding: Bundle[] = []) =>
+    readDrive(deps.doc, deps.table, driveId, {
+      points: [point.id],
+      shelters: [first.id, second.id],
+      needs: [first.id, second.id].map((id) => [id, 'BLANKET'] as [string, Item]),
+      bundles: bundleIds,
+      volunteers: vols.map((v) => v.id),
+      suggestions: riding.filter((b) => b.holderId).map((b) => [b.holderId!, b.id] as [string, string]),
+    });
+
   let report: LabReport;
   let deleted = 0;
   try {
@@ -197,25 +214,40 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
     const tap = async (volunteerId: string, bundleId: string, shelterId: string, req: string): Promise<LabTap> => {
       const started = performance.now();
       const claim = () => ledger.claim({ bundleId, shelterId, volunteerId, requestId: `lab-${runId}-${req}-${volunteerId}` });
-      try {
-        // "Lots of claims at once. Tap again." is what the phone says when DynamoDB kept reporting the item busy;
-        // a person taps again, so the lab does too, once, with the same request id.
-        await claim().catch((e) => {
-          if (e instanceof RazaiError && e.code === 'BUSY_RETRY') {
-            retapped++;
-            return claim();
+      let retaps = 0;
+      for (;;) {
+        try {
+          await claim();
+          return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome: 'GOT_IT', message: 'Yours. Pick it up within 20 minutes.', ms: ms(started), order: ++order, retaps };
+        } catch (e) {
+          // "Lots of claims at once. Tap again." is what the phone says when DynamoDB turned the request away because
+          // too much was happening on that one item. A person taps again a moment later, so the lab does too, up to
+          // three times, with the same request id (so a claim that did go through is never made twice).
+          const busy = (e instanceof RazaiError && e.code === 'BUSY_RETRY') || isBusyError(e);
+          if (busy && retaps < 3) {
+            if (retaps === 0) retapped++;
+            retaps++;
+            await new Promise((r) => setTimeout(r, 250 * retaps + Math.random() * 750 * retaps));
+            continue;
           }
-          throw e;
-        });
-        return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome: 'GOT_IT', message: 'Yours. Pick it up within 20 minutes.', ms: ms(started), order: ++order };
-      } catch (e) {
-        const code = e instanceof RazaiError ? e.code : 'ERROR';
-        const outcome: LabOutcome = code === 'BUNDLE_TAKEN' || code === 'NEED_FILLED' || code === 'VOLUNTEER_BUSY' || code === 'BUSY_RETRY' ? code : 'ERROR';
-        const holder = e instanceof RazaiError ? nameOf.get(String(e.detail?.holderId ?? '')) : undefined;
-        const stage = outcome === 'BUNDLE_TAKEN' ? (e as RazaiError).detail?.stage === 'read' ? 'read' : 'transaction' : outcome === 'NEED_FILLED' || outcome === 'VOLUNTEER_BUSY' ? 'transaction' : undefined;
-        const message =
-          outcome === 'BUNDLE_TAKEN' ? `${holder ?? 'Someone'} got it first.` : outcome === 'ERROR' ? 'Something went wrong.' : (e as RazaiError).message;
-        return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome, stage, check: CHECKS[outcome], message, ms: ms(started), order: ++order };
+          const outcome: LabOutcome = busy
+            ? 'BUSY_RETRY'
+            : e instanceof RazaiError && (e.code === 'BUNDLE_TAKEN' || e.code === 'NEED_FILLED' || e.code === 'VOLUNTEER_BUSY')
+              ? e.code
+              : 'ERROR';
+          const holder = e instanceof RazaiError ? nameOf.get(String(e.detail?.holderId ?? '')) : undefined;
+          const stage = outcome === 'BUNDLE_TAKEN' ? (e as RazaiError).detail?.stage === 'read' ? 'read' : 'transaction' : outcome === 'NEED_FILLED' || outcome === 'VOLUNTEER_BUSY' ? 'transaction' : undefined;
+          const message =
+            outcome === 'BUNDLE_TAKEN'
+              ? `${holder ?? 'Someone'} got it first.`
+              : outcome === 'BUSY_RETRY'
+                ? 'Lots of claims at once. Tap again.'
+                : outcome === 'ERROR'
+                  ? 'Something went wrong.'
+                  : (e as RazaiError).message;
+          const error = outcome === 'ERROR' ? `${(e as Error)?.name ?? 'Error'}: ${String((e as Error)?.message ?? '').slice(0, 120)}` : undefined;
+          return { volunteer: nameOf.get(volunteerId)!, bundleId, outcome, stage, check: CHECKS[outcome], message, ms: ms(started), order: ++order, retaps, error };
+        }
       }
     };
 
@@ -235,7 +267,7 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
     }
 
     // ---------------------------------------------------------------- 2. a shelter that only needs two more
-    const before = (await ledger.snapshot()).needs.find((n) => n.shelterId === first.id)!;
+    const before = (await read()).needs.find((n) => n.shelterId === first.id)!;
     const winnerId = vols.find((v) => v.name === winnerTap?.volunteer)?.id;
     const losers = vols.filter((v) => v.id !== winnerId).slice(0, fillCount);
     const fillBundles = bundleIds.slice(1, 1 + fillCount);
@@ -245,19 +277,19 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
       Promise.all(losers.map((v, i) => tap(v.id, fillBundles[i]!, first.id, 'fill'))),
       winnerId ? tap(winnerId, spare, second.id, 'second') : Promise.resolve(undefined),
     ]);
-    const booksAfterClaims = books(await ledger.snapshot(), [first, second]);
+    const booksAfterClaims = books(await read(), [first, second]);
 
     // ---------------------------------------------------------------- 3. the need drops while they ride
-    const snap = await ledger.snapshot();
+    const snap = await read();
     const riding = snap.bundles.filter((b) => b.state === 'RESERVED' && b.shelterId === first.id);
     await Promise.all(riding.map((b) => ledger.pickup({ bundleId: b.id, scannedId: b.id, volunteerId: b.holderId!, requestId: `lab-${runId}-pick-${b.id}` })));
-    const neededBefore = (await ledger.snapshot()).needs.find((n) => n.shelterId === first.id)!.requested;
+    const neededBefore = (await read()).needs.find((n) => n.shelterId === first.id)!.requested;
     const changedAt = performance.now();
     await ledger.setNeed({ shelterId: first.id, item: 'BLANKET', requested: LAB.needLowered, actor: 'lab caretaker', via: 'lab' });
 
     let via: LabReport['reroute']['via'] = 'none';
     let heardAfterMs: number | undefined;
-    let open = await waitFor(async () => (await ledger.snapshot()).suggestions.filter((s) => s.fromShelterId === first.id && s.status === 'OPEN'), deps.streamWaitMs ?? 0);
+    let open = await waitFor(async () => (await read(riding)).suggestions.filter((s) => s.fromShelterId === first.id && s.status === 'OPEN'), deps.streamWaitMs ?? 0);
     if (open.length) {
       via = 'stream';
       heardAfterMs = ms(changedAt);
@@ -284,7 +316,7 @@ export async function runLab(deps: LabDeps): Promise<LabReport> {
         delivered = { volunteer: nameOf.get(stayed.holderId!)!, bundleId: stayed.id, shelter: first.name };
       }
     }
-    const booksAfterReroute = books(await ledger.snapshot(), [first, second]);
+    const booksAfterReroute = books(await read(), [first, second]);
     const audit = await ledger.auditCustody();
 
     report = {
@@ -369,6 +401,50 @@ function books(snap: Snapshot, shelters: { id: string; name: string }[]): LabBoo
     }),
     doubleBooked: [...holders.values()].filter((n) => n > 1).length,
     overPromised: snap.needs.filter((n) => n.remaining < 0).length,
+  };
+}
+
+/** Read the given records of a drive with strongly consistent reads, shaped like Ledger.snapshot(). */
+export async function readDrive(
+  doc: DynamoDBDocumentClient,
+  table: string,
+  driveId: string,
+  ids: { points: string[]; shelters: string[]; needs: [string, Item][]; bundles: string[]; volunteers: string[]; suggestions: [string, string][] },
+): Promise<Snapshot> {
+  const keys = [
+    K.totals(driveId),
+    ...ids.points.map(K.point),
+    ...ids.shelters.map(K.shelter),
+    ...ids.needs.map(([s, i]) => K.need(s, i)),
+    ...ids.bundles.map(K.bundle),
+    ...ids.volunteers.map(K.volunteer),
+    ...ids.suggestions.map(([v, b]) => K.suggestion(v, b)),
+  ];
+  const items: Record<string, unknown>[] = [];
+  const chunks: { PK: string; SK: string }[][] = [];
+  for (let i = 0; i < keys.length; i += 100) chunks.push(keys.slice(i, i + 100));
+  await inBatches(chunks, 10, async (chunk) => {
+    let req: Record<string, { Keys: Record<string, unknown>[]; ConsistentRead: boolean }> | undefined = { [table]: { Keys: chunk, ConsistentRead: true } };
+    for (let attempt = 0; req && Object.keys(req).length; attempt++) {
+      if (attempt > 8) throw new Error('Could not read the lab drive back');
+      const out = await doc.send(new BatchGetCommand({ RequestItems: req }));
+      items.push(...((out.Responses?.[table] ?? []) as Record<string, unknown>[]));
+      req = out.UnprocessedKeys as typeof req;
+      if (req && Object.keys(req).length) await new Promise((r) => setTimeout(r, 40 * 2 ** attempt));
+    }
+  });
+  const of = <T,>(kind: string) => items.filter((i) => i.kind === kind).map((i) => strip<T>(i));
+  const totals = of<DriveTotals>('totals')[0] ?? { driveId, donated: {} };
+  return {
+    driveId,
+    points: of<CollectionPoint>('point'),
+    shelters: of<Shelter>('shelter'),
+    needs: of<Need>('need'),
+    bundles: of<Bundle>('bundle'),
+    volunteers: of<Volunteer>('volunteer'),
+    suggestions: of<RedirectSuggestion>('suggestion'),
+    totals,
+    takenAt: new Date().toISOString(),
   };
 }
 

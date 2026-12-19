@@ -1543,7 +1543,8 @@ export class Ledger {
           throw new RazaiError('STALE_WRITE', `${all[i]?.label} condition failed`);
         }
       }
-      if (reasons.some((r) => r?.Code === 'TransactionConflict')) throw new ConflictRetry();
+      // Another transaction on the same item, or DynamoDB throttling a hot item: both clear in moments, so retry.
+      if (reasons.some((r) => r?.Code === 'TransactionConflict' || r?.Code === 'ThrottlingError')) throw new ConflictRetry();
       throw e;
     }
   }

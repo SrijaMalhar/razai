@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LAB, fillTapsFor, labDone, labGate, runLab, volunteerName, type LabReport } from '../src/lab.js';
 import { Ledger } from '../src/ledger.js';
 import { handleStream } from '../src/stream.js';
-import { RazaiError } from '../src/errors.js';
+import { RazaiError, isBusyError } from '../src/errors.js';
+import { toClientError } from '../src/service.js';
 import { bundles, freshLedger, seed } from './fixture.js';
 
 describe('public lab run', () => {
@@ -41,6 +42,7 @@ describe('public lab run', () => {
       expect(['read', 'transaction']).toContain(t.stage);
     }
     expect(report.race.stoppedByTransaction + report.race.sawItTaken).toBe(N - 1);
+    expect(taps.filter((t) => t.outcome === 'ERROR' || t.outcome === 'BUSY_RETRY')).toEqual([]);
     expect(new Set(taps.map((t) => t.order)).size).toBe(N);
   });
 
@@ -99,6 +101,52 @@ describe('public lab run', () => {
     const labLeft = (left.Items ?? []).filter((i) => JSON.stringify([i.PK, i.SK, i.GSI1PK]).includes(report.runId) && !String(i.PK).startsWith('IDEM#'));
     expect(labLeft).toEqual([]);
     expect(report.cleanup.deleted).toBeGreaterThan(N);
+  });
+});
+
+describe('a hot item turning requests away', () => {
+  it('is "tap again" to the phone, never "something went wrong"', () => {
+    for (const name of ['ThrottlingException', 'ProvisionedThroughputExceededException', 'RequestLimitExceeded', 'TransactionConflictException', 'TransactionInProgressException']) {
+      expect(isBusyError({ name })).toBe(true);
+      expect(toClientError(Object.assign(new Error('x'), { name }))).toEqual({ code: 'BUSY_RETRY', message: 'Lots of claims at once. Tap again.' });
+    }
+    expect(isBusyError({ name: 'TransactionCanceledException', CancellationReasons: [{ Code: 'None' }, { Code: 'ThrottlingError' }] })).toBe(true);
+    expect(isBusyError({ name: 'TransactionCanceledException', CancellationReasons: [{ Code: 'ConditionalCheckFailed' }] })).toBe(false);
+    expect(isBusyError({ name: 'ValidationException' })).toBe(false);
+    expect(isBusyError(undefined)).toBe(false);
+    expect(toClientError(new Error('boom')).code).toBe('INTERNAL');
+  });
+
+  it('a claim whose transaction DynamoDB throttles twice is retried and goes through once', async () => {
+    const env = await freshLedger();
+    try {
+      const real = env.ledger['doc'];
+      let throttled = 0;
+      let armed = false;
+      const doc = Object.create(real) as typeof real;
+      doc.send = (async (cmd: { constructor: { name: string }; input: { TransactItems?: unknown[] } }) => {
+        if (armed && cmd.constructor.name === 'TransactWriteCommand' && throttled < 2) {
+          throttled++;
+          throw Object.assign(new Error('Transaction cancelled'), {
+            name: 'TransactionCanceledException',
+            CancellationReasons: (cmd.input.TransactItems ?? []).map((_, i) => ({ Code: i === 0 ? 'ThrottlingError' : 'None' })),
+          });
+        }
+        return real.send(cmd as never);
+      }) as typeof real.send;
+      const ledger = new Ledger({ doc, table: env.table, driveId: 'test' });
+      await seed(ledger, 1);
+      await ledger.setNeed({ shelterId: 'S-SKK', item: 'BLANKET', requested: 10, actor: 't' });
+      const [b] = await bundles(ledger, 1);
+      armed = true;
+      await ledger.claim({ bundleId: b!.id, shelterId: 'S-SKK', volunteerId: 'V1', requestId: 'thr-1' });
+      expect(throttled).toBe(2);
+      const snap = await ledger.snapshot();
+      expect(snap.bundles.find((x) => x.id === b!.id)?.state).toBe('RESERVED');
+      expect(snap.needs.find((n) => n.shelterId === 'S-SKK')?.pledged).toBe(10);
+    } finally {
+      await env.cleanup();
+    }
   });
 });
 
