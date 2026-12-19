@@ -197,6 +197,12 @@ export function Report({ lookupUrl, onOpenApp }: { lookupUrl: string; onOpenApp:
                 ? `${r.custody.broken} of ${r.custody.bundles} bundles have a history that was changed after it happened. The coordinator can see which.`
                 : `All ${r.custody.steps} steps these ${r.custody.bundles} bundles took tonight are sealed, each to the one before, and were re-checked for this page. None was changed.`}
             </p>
+            {r.custody.root && (
+              <p className="rp-root">
+                Tonight's root, over every sealed bundle: <code>{r.custody.root}</code>. Any donor's page can show, on their own phone, that their
+                bundles lead to it.
+              </p>
+            )}
             <p className="lp-note">
               No names here except the shelters'. Who carried what, who received it and who gave it stay in the drive's own records.
               {r.shelters.some((s) => s.forecast?.source === 'seeded') ? ' The forecast on this page is seeded for the demo.' : ' Forecast from Open-Meteo.'}

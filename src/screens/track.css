@@ -93,5 +93,7 @@
 .cy-summary.ok { background: var(--hara-soft, rgba(108, 197, 154, 0.14)); color: var(--hara); }
 .cy-summary.bad { background: rgba(208, 82, 90, 0.12); color: var(--madder-text); }
 .cy-root { margin: 14px 0 0; font-size: 12.5px; color: var(--faint); line-height: 1.5; }
+.cy-root code, .rp-root code { color: var(--dim); word-break: break-all; }
+.rp-root { font-size: 13px; color: var(--faint); line-height: 1.5; margin: 10px 0 0; }
 @keyframes cy-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .cy-chain li { animation: none; } }
