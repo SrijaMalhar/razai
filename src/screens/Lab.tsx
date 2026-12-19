@@ -103,6 +103,7 @@ export function Lab({ labUrl, onOpenApp }: { labUrl: string; onOpenApp: () => vo
 function Race({ r, running, size }: { r?: LabReport; running: boolean; size: number }) {
   const taps = r?.race.taps ?? [];
   const naive = r?.race.naive;
+  const unsettled = taps.filter((t) => t.outcome === 'BUSY_RETRY' || t.outcome === 'ERROR').length;
   return (
     <section className="lb-step" aria-labelledby="lb-race">
       <div className="lb-step-text">
@@ -112,7 +113,8 @@ function Race({ r, running, size }: { r?: LabReport; running: boolean; size: num
             <b>{r.race.winner}</b> got it. The other {n(taps.length - 1)} were each told “{r.race.winner} got it first.” {n(r.race.stoppedByTransaction)} of
             them had read the bundle as free; the transaction's condition stopped their write.{' '}
             {r.race.sawItTaken ? `${n(r.race.sawItTaken)} saw it was already taken.` : 'Not one had seen it taken before writing.'}
-            {r.race.retapped ? ` ${n(r.race.retapped)} were first told “Lots of claims at once. Tap again.” and did.` : ''} Half of the claims finished within {r.race.claimMs.p50} ms, the slowest in {r.race.claimMs.max} ms.
+            {r.race.retapped ? ` ${n(r.race.retapped)} were first told “Lots of claims at once. Tap again.” and did.` : ''}
+            {unsettled ? ` ${n(unsettled)} were still being told to tap again after three tries.` : ''} Half of the claims finished within {r.race.claimMs.p50} ms, the slowest in {r.race.claimMs.max} ms.
           </p>
         ) : (
           <p>Every tap is one DynamoDB transaction. Exactly one can win. Everyone else should hear who did, straight away.</p>
@@ -124,7 +126,7 @@ function Race({ r, running, size }: { r?: LabReport; running: boolean; size: num
             size={size}
             taps={taps}
             running={running}
-            tone={(t) => (t.outcome === 'GOT_IT' ? 'won' : t.stage === 'transaction' ? 'stopped' : 'saw')}
+            tone={(t) => (t.outcome === 'GOT_IT' ? 'won' : t.stage === 'transaction' ? 'stopped' : t.outcome === 'BUNDLE_TAKEN' ? 'saw' : 'busy')}
           />
           <figcaption>
             <b>With Razai</b>

@@ -41,7 +41,10 @@ export const handler = async (event: UrlEvent, context?: { awsRequestId?: string
     const result = await runLab({ doc, table, ranOn: 'aws', region: process.env.AWS_REGION, requestId: context?.awsRequestId, streamWaitMs: 8_000, volunteers }).finally(() =>
       labDone(doc, table).catch(() => undefined),
     );
-    console.log(JSON.stringify({ lab: result.runId, volunteers, ms: result.ms, winner: result.race.winner, naive: result.race.naive?.toldYours, reroute: result.reroute.heardAfterMs, via: result.reroute.via }));
+    const errors: Record<string, number> = {};
+    for (const t of [...result.race.taps, ...result.fill.taps]) if (t.error) errors[t.error] = (errors[t.error] ?? 0) + 1;
+    if (Object.keys(errors).length) console.error('[lab] unexpected tap errors', JSON.stringify(errors));
+    console.log(JSON.stringify({ lab: result.runId, volunteers, retapped: result.race.retapped, ms: result.ms, winner: result.race.winner, naive: result.race.naive?.toldYours, reroute: result.reroute.heardAfterMs, via: result.reroute.via }));
     return reply(200, { ok: true, result });
   } catch (e) {
     const error = toClientError(e);
