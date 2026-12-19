@@ -38,7 +38,7 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
             <a className="lp-btn alt" href="#/demo">Watch a drive night</a>
           </div>
           <p className="lp-note">
-            Neither needs a sign-in. The first throws fifty claims at the live AWS backend; the replay was recorded through the real
+            Neither needs a sign-in. The first throws up to 1,000 claims at the live AWS backend; the replay was recorded through the real
             app on demo data.
           </p>
         </section>
@@ -95,9 +95,9 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
       </main>
 
       <section className="lp-proof" id="how" aria-label="How it holds up">
-        <div><b>142 taps from 50 phones at once</b> on the live AWS stack</div>
-        <div><b>0 bundles</b> promised to two people</div>
-        <div><b>Every item accounted for</b>, checked on every change</div>
+        <div><b>1,000 taps on one bundle</b> on live AWS: 1 winner</div>
+        <div><b>Without the transaction</b>: 1,000 told “yours”</div>
+        <div><b>Every item accounted for</b> after every step</div>
         <a className="lp-proof-run" href="#/lab">Run it yourself</a>
       </section>
 

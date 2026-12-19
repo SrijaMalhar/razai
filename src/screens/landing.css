@@ -75,7 +75,7 @@
 .hold .mini { width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(var(--neel) 0 82%, #dfe5f0 82%); }
 
 /* proof */
-.lp-proof { display: flex; gap: 40px; flex-wrap: wrap; border-top: 1.5px dashed var(--seam); border-bottom: 1.5px dashed var(--seam); padding: 20px 0; margin-top: 10px; color: var(--dim); font-size: 15px; }
+.lp-proof { display: flex; gap: 14px 28px; flex-wrap: wrap; border-top: 1.5px dashed var(--seam); border-bottom: 1.5px dashed var(--seam); padding: 20px 0; margin-top: 10px; color: var(--dim); font-size: 15px; }
 .lp-proof b { color: var(--kapas); font-weight: 650; font-size: 17px; }
 .lp-proof-run { margin-left: auto; color: var(--haldi) !important; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-style: dashed; }
 
