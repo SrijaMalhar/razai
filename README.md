@@ -79,6 +79,42 @@ eventually consistent drive index right after a write (it now reads every record
 | <img src="docs/media/shots/coordinator-night-map.png" width="440" alt="Coordinator screen: the stock equation across the top, tonight's cold curve, shelters as quilt patches whose rings fill as items arrive, runs drawn as stitched threads from the desks, riders as dots, and cards for what needs the coordinator now"> | <img src="docs/media/shots/demo-night.png" width="440" alt="The recorded drive night at 7:31 PM: Kashmere Gate is full, and Razai suggests Ravi take his 10 blankets on to Yamuna Pushta; his phone shows Go there instead"> |
 | Shelters are quilt patches: the ring fills solid as items arrive and stitched while they're on the way. Runs are threads from the desk, dashed until the shelter confirms. The red glow is how much a shelter is still missing tonight. | 14 steps of an evening recorded through the real API on the demo data (`npm run record:night`): the race, a shelter filling up mid-ride, the re-route, delivery codes, the frost. Every frame is the dashboard as the API returned it. |
 
+## Frostline: the night planned against the cold
+
+Ranking runs one phone at a time leaves a question unasked: by the time a blanket arrives, how much of the night's cold
+is still ahead of it? A bundle that reaches Yamuna Pushta at 9 PM covers the whole stretch down to 4°C at 5 AM. The same
+bundle at 4 AM covers almost none of it.
+
+The coordinator's **Frostline** tab plans every bundle at every desk against every shelter still short, at once
+([`frostline.ts`](packages/core/src/frostline.ts)):
+
+- **What a run is worth.** Items × the shelter's weight × the *cold still ahead* when it arrives: degree-hours below 10°C
+  left in that shelter's night, read off the hourly Open-Meteo forecast. Children add 0.3 to the weight, elderly residents
+  0.2, and a need nobody has confirmed lately counts for less, the same freshness rule the priority score uses.
+- **Where each bundle goes.** Per item, a transportation problem solved with min-cost flow. The flow's value is a bound
+  no plan of whole bundles can beat. When every bundle of an item is the same size, as when a desk logs "20 bags of 10",
+  the flow is already the best plan. With mixed sizes, the flow is rounded to whole bundles, improved with moves and
+  swaps, and then a depth-first search over every split proves it best or reports the gap to the bound.
+- **When each run leaves.** The runs with the most cold at stake go first, to whichever rider is free soonest, back to
+  the desk after each hand-over.
+- **On the phones.** Each free volunteer's planned run sits at the top of their list as *Tonight's plan*, with
+  "Gets there by 11:35 pm, before the coldest hour." Free volunteers are lined up by id and given different runs, so they
+  don't all race for one bundle. Claiming it is the same three-condition transaction as any other run.
+
+The tab then plays the same night three ways with the same riders and the same bundles: a group chat, one run at a
+time, and Frostline. On the demo drive with its seeded forecast, over five runs of the test suite (the other two move
+a few points between runs because bundle ids are random; Frostline's plan doesn't):
+
+| Riders | Group chat | One run at a time | Frostline | Plan |
+|---|---|---|---|---|
+| 1 | 29 to 36% of the cold covered | 44 to 46% | **61%** | proven best |
+| 3 | 54 to 56% | 80 to 83% | **88%** | proven best |
+| 6 | 60 to 61% | 89 to 90% | **92%** | proven best |
+
+With one rider, Frostline gets 160 items in before the coldest hour, against 115 to 120 one run at a time and 80 to 95
+from the chat. The fewer the riders, the more the order matters. Group chat and one run at a time are models of those
+ways of working, labelled as such on the screen, not field measurements.
+
 ## See it work
 
 | Two volunteers tap the same run | A shelter lowers its need mid-route |
@@ -110,6 +146,14 @@ seal after it stops matching. The coordinator's **Check every seal** button re-c
 bundle whose history was changed, with the bad step marked. The check also compares each bundle with where its steps say
 it should be, so marking a bundle delivered by hand shows up too. Donors see a small knot on each patch whose history
 checks out, and the property test re-checks every chain after six random nights of races and retries.
+
+**Check it on your own phone.** The donor page doesn't ask anyone to trust that knot. It receives each bundle's sealed
+steps (shelter ids and opaque account ids, never a name) and recomputes every seal with the phone's own Web Crypto
+([`verify.ts`](src/lib/verify.ts)), lighting each step as it matches. Then it walks the bundle up to the **drive root**:
+one SHA-256 Merkle root over every bundle's latest seal ([`proof.ts`](packages/core/src/proof.ts)), printed on the morning
+report. A donation of 6 bundles in a drive of 300 needs 9 hashes per bundle to reach it. *Change one letter* edits a copy
+of one step on the phone, and that seal and every one after it turn red. No blockchain: one hash function, and a root
+small enough to print.
 
 ## The morning after
 
@@ -401,19 +445,21 @@ like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
 npm test
 ```
 
-2,020 tests: 1,697 in the core (most against DynamoDB Local, so start it first) and 323 for the web screens. About 1,800 of them are
+2,499 tests: 2,094 in the core (most against DynamoDB Local, so start it first) and 405 for the web screens. About 2,250 of them are
 table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
 
 | Area | Tests | What each case checks |
 |---|---:|---|
 | Every action × every bundle state × every account | 150 | Claim, release, pickup, code, hand-over and confirm from all 5 states by the holder, another volunteer, the coordinator, this shelter's caretaker and another shelter's, through the real transactions. The outcome matches the lifecycle, and the books still balance and the custody chain still checks out afterwards, whether the action went through or not. |
-| Who may call what, and bad input | 144 | Every operation for every role, every read/write split, and inputs that must be refused before they reach DynamoDB. |
+| Who may call what, and bad input | 149 | Every operation for every role, every read/write split, and inputs that must be refused before they reach DynamoDB. |
 | Voice fallback | 406 | Every Hindi, Hinglish and English number word, every item word, add/reduce/set phrasing, Devanagari digits, two items in one note, and notes with nothing to change. |
 | Priority | 485 | Each part (shortage, cold, people, crowding, distance) and freshness on its own, then a 320-case grid checking the score is bounded, adds up, and never ranks a colder or closer shelter lower. |
 | Chain of custody | 179 | 13 real paths a bundle takes, each read back in any order; an edit to any of 9 fields at any step; steps removed, copied, forged or borrowed from another bundle; a bundle record that disagrees with its steps. |
 | Real-drive setup file | 40 | Every way the pilot file can be wrong is caught, all at once, before anything is written. |
 | Codes and distances | 210 | Donation codes as people retype them, label and handover codes, and distances between real Delhi places against independently worked values. |
 | Hindi and English text | 270 | Every priority reason the scoring code can write has Hindi with no English left, every server message, times and quantities. |
+| Frostline | 369 | The plan against every split of whole bundles on 300 seeded random nights: the best there is, and never past what a shelter needs. Cold ahead to the part-hour, the demo night with 1, 3 and 6 riders, each volunteer offered a different planned run, and a planned run claimed through the same transaction. |
+| Seals on the donor's phone | 104 | The browser's SHA-256 against Node's; every real path a bundle takes recomputed in the browser; an edit to any of 9 fields at any step caught there, with every seal after it failing; the drive root for drives of 1 to 1,000 bundles, and a path that misses once anything under it changes. |
 
 Plus the scenario tests: 50 simultaneous claims on one bundle, 40 volunteers racing for 12 bundles, hold expiry, wrong QR label,
 code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, the chain of custody
