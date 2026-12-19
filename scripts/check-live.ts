@@ -317,6 +317,28 @@ async function main() {
   await holdTimer(third.id, false, 'Hold timer removed when given back');
   await signOut().catch(() => undefined);
 
+  console.log('\nPublic lab (#/lab), no sign-in');
+  const labUrl = (outputs.custom as { labUrl?: string } | undefined)?.labUrl;
+  if (!labUrl) console.log('  note  no labUrl in amplify_outputs.json: deploy the latest backend');
+  else {
+    const t0 = performance.now();
+    const res = await fetch(`${labUrl}?volunteers=1000`, { method: 'POST' });
+    const body = (await res.json()) as { ok: boolean; result?: import('@razai/core').LabReport; error?: { message: string } };
+    const r = body.result;
+    if (!body.ok || !r) bad('Run the lab', body.error?.message ?? `HTTP ${res.status}`);
+    else {
+      const won = r.race.taps.filter((t) => t.outcome === 'GOT_IT').length;
+      won === 1 ? ok('1,000 taps on one bundle', `1 got it, ${r.race.stoppedByTransaction} stopped by the transaction, ${r.race.sawItTaken} saw it taken, p50 ${r.race.claimMs.p50} ms`) : bad('1,000 taps on one bundle', `${won} got it`);
+      ok('Same taps without a transaction', `${r.race.naive?.toldYours ?? '?'} of ${r.race.naive?.taps ?? '?'} told "yours"`);
+      r.fill.won === 2 && r.fill.busy?.outcome === 'VOLUNTEER_BUSY' ? ok('Shelter almost covered', `2 got runs, ${r.fill.refused} refused, a second run refused`) : bad('Shelter almost covered', `${r.fill.won} got runs`);
+      r.reroute.via === 'stream' ? ok('Re-route from DynamoDB Streams', `${r.reroute.suggestions.length} offered after ${r.reroute.heardAfterMs} ms`) : bad('Re-route from DynamoDB Streams', `came back ${r.reroute.via}`);
+      r.booksAfterClaims.ok && r.booksAfterReroute.ok && r.seals.changed === 0 ? ok('Books and seals', `balanced twice, ${r.seals.steps} steps sealed`) : bad('Books and seals', 'did not hold');
+      ok('Sandbox deleted', `${r.cleanup.deleted} records, ${Math.round(performance.now() - t0)} ms in all`);
+      const again = await fetch(`${labUrl}?volunteers=250`, { method: 'POST' });
+      again.status === 429 ? ok('A second press straight after is turned away', 'HTTP 429') : bad('A second press straight after is turned away', `HTTP ${again.status}`);
+    }
+  }
+
   console.log('\nTelegram webhook');
   const hook = outputs.custom?.telegramWebhookUrl;
   if (!hook) console.log('  note  no telegramWebhookUrl in amplify_outputs.json');

@@ -6,6 +6,7 @@
 Winter relief that reaches the right shelter.</p>
 
 <p align="center"><a href="https://main.d243ocix5njrac.amplifyapp.com">Live on AWS</a> ·
+<a href="https://main.d243ocix5njrac.amplifyapp.com/#/lab">Try to break it</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/demo">Watch a drive night</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/track/D-DEMO-2026">Follow a donation</a> ·
 <a href="https://main.d243ocix5njrac.amplifyapp.com/#/report">Tonight's report</a> ·
@@ -32,6 +33,30 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 
 Blankets get collected every December. What fails is the last kilometre: which bundle, carried by whom, to which shelter, before
 its coldest hour. That is the part Razai does.
+
+## Try to break it
+
+The hard part of a drive night is keeping the count right while many people act at once: two volunteers tapping the same
+bundle, a shelter getting more promises than it asked for, a need dropping while riders are already on the road.
+[`#/lab`](https://main.d243ocix5njrac.amplifyapp.com/#/lab) lets anyone throw that at the live backend, with no sign-in. One press:
+
+1. **250, 500 or 1,000 volunteers tap Claim on the same bundle at the same instant.** Exactly one gets it; every other phone is
+   told who did, and the page shows which ones had read the bundle as free and were stopped by the transaction's condition itself.
+   The same taps then run the simple way (read, see it free, write) on a throwaway copy, and most phones are told the bundle is theirs.
+2. **One in ten of them grab different bundles for a shelter that needs only two more.** Two get them, the rest are refused by
+   `remaining >= :q`, and the first winner trying to take a second run is refused by `attribute_not_exists(activeBundleId)`.
+3. **The shelter lowers its need while three riders are on the way.** The DynamoDB Streams handler notices the need is now
+   over-pledged and offers two riders the next shelter; they accept, and the third hands over with the caretaker's code.
+4. **The books after each step:** logged = at the desk + claimed + on the way + handed over + delivered, every need against
+   the bundles pointed at it, and every custody seal re-checked.
+
+It runs in a drive of its own (`LAB-<id>`, its own keys) through the same `Ledger.claim` the volunteer app calls, and deletes
+every record it wrote afterwards. A conditional write lets one run through every 15 seconds and 60 an hour.
+Code: [`packages/core/src/lab.ts`](packages/core/src/lab.ts), [`amplify/functions/lab`](amplify/functions/lab).
+
+| 250 taps, and the claim's three conditions | The need drops mid-ride, and the books |
+|---|---|
+| <img src="docs/media/shots/lab-race.png" width="440" alt="250 volunteer dots: one gold winner, 249 stopped by the transaction; next to it, the same taps without a transaction where many phones are told the bundle is theirs; below, the three conditions of the claim transaction with how many taps each stopped"> | <img src="docs/media/shots/lab-reroute-books.png" width="440" alt="A sketch of three riders heading to Kashmere Gate, two re-routed to Jama Masjid after the need dropped, one delivered; below, the stock equation balanced after the claims and after the re-route"> |
 
 ## The night map
 
@@ -222,13 +247,14 @@ flowchart LR
 | --- | --- |
 | Sign-in, roles (coordinator, volunteer, caretaker) | Amazon Cognito |
 | API and live updates to every open screen | AWS AppSync (GraphQL query, mutation, subscription) |
-| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire`, `razai-telegram`, `razai-voice`, `razai-track` |
+| Business logic | AWS Lambda (Node.js 22): `razai-rpc`, `razai-stream`, `razai-expire`, `razai-telegram`, `razai-voice`, `razai-track`, `razai-lab` |
 | Ledger, transactions, change feed | Amazon DynamoDB with transactions and Streams |
 | 20-minute hold timers | Amazon EventBridge Scheduler (one schedule per claim, plus a 5-minute sweep) |
 | Donor receipts | Amazon SNS email |
 | Road distances and scooter ride times | Amazon Location Service (Routes): one route matrix from every collection point to every shelter, kept 6 hours. If it can't be reached, distances fall back to an estimate and the dashboard says so |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
+| Public lab (`#/lab`), no sign-in | Lambda function URL on `razai-lab`: POST only; a conditional write lets one run through every 15 s and 60 an hour. Each run writes a sandbox drive, races it, and deletes it |
 | Donor page and night report, no sign-in | Lambda function URL on `razai-track`: GET only, read-only access to the table; the report is kept a minute |
 | Monitoring | Amazon CloudWatch: one dashboard (claims won and lost, claim time p50 and p99, deliveries confirmed, Lambda errors, DynamoDB transaction conflicts, stream lag), fed by Embedded Metric Format log lines from the API. `npm run check:cloud` prints its link |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |
