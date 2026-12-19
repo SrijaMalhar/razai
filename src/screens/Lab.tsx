@@ -111,7 +111,8 @@ function Race({ r, running, size }: { r?: LabReport; running: boolean; size: num
           <p>
             <b>{r.race.winner}</b> got it. The other {n(taps.length - 1)} were each told “{r.race.winner} got it first.” {n(r.race.stoppedByTransaction)} of
             them had read the bundle as free; the transaction's condition stopped their write.{' '}
-            {r.race.sawItTaken ? `${r.race.sawItTaken} saw it was already taken.` : 'Not one had seen it taken before writing.'} Half of the claims finished within {r.race.claimMs.p50} ms, the slowest in {r.race.claimMs.max} ms.
+            {r.race.sawItTaken ? `${n(r.race.sawItTaken)} saw it was already taken.` : 'Not one had seen it taken before writing.'}
+            {r.race.retapped ? ` ${n(r.race.retapped)} were first told “Lots of claims at once. Tap again.” and did.` : ''} Half of the claims finished within {r.race.claimMs.p50} ms, the slowest in {r.race.claimMs.max} ms.
           </p>
         ) : (
           <p>Every tap is one DynamoDB transaction. Exactly one can win. Everyone else should hear who did, straight away.</p>

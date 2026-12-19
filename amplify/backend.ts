@@ -140,7 +140,7 @@ const donorLookup = new FunctionUrl(stack, 'DonorLookup', {
 
 // ------------------------------------------------------------------ public lab: "Try to break it"
 // No sign-in, POST only. Each run writes a throwaway drive under its own keys, races it, and deletes it again;
-// labGate (one conditional write) keeps it to one run every 15 seconds and 60 an hour.
+// labGate (one conditional write) lets one run at a time through, 15 seconds apart and 60 an hour.
 const labUrl = new FunctionUrl(stack, 'Lab', {
   function: labFn,
   authType: FunctionUrlAuthType.NONE,

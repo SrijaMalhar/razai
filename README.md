@@ -51,7 +51,7 @@ bundle, a shelter getting more promises than it asked for, a need dropping while
    the bundles pointed at it, and every custody seal re-checked.
 
 It runs in a drive of its own (`LAB-<id>`, its own keys) through the same `Ledger.claim` the volunteer app calls, and deletes
-every record it wrote afterwards. A conditional write lets one run through every 15 seconds and 60 an hour.
+every record it wrote afterwards. A conditional write lets one run at a time through, 15 seconds apart and 60 an hour.
 Code: [`packages/core/src/lab.ts`](packages/core/src/lab.ts), [`amplify/functions/lab`](amplify/functions/lab).
 
 | 250 taps, and the claim's three conditions | The need drops mid-ride, and the books |
@@ -254,7 +254,7 @@ flowchart LR
 | Road distances and scooter ride times | Amazon Location Service (Routes): one route matrix from every collection point to every shelter, kept 6 hours. If it can't be reached, distances fall back to an estimate and the dashboard says so |
 | Hindi voice notes | Amazon Transcribe (hi-IN), Amazon Bedrock (Nova 2 Lite) through the Strands Agents SDK, Amazon S3 (notes deleted after transcription) |
 | Telegram webhook and bot token | Lambda function URL, AWS Secrets Manager |
-| Public lab (`#/lab`), no sign-in | Lambda function URL on `razai-lab`: POST only; a conditional write lets one run through every 15 s and 60 an hour. Each run writes a sandbox drive, races it, and deletes it |
+| Public lab (`#/lab`), no sign-in | Lambda function URL on `razai-lab`: POST only; a conditional write lets one run at a time through, 15 s apart and 60 an hour. Each run writes a sandbox drive, races it, and deletes it |
 | Donor page and night report, no sign-in | Lambda function URL on `razai-track`: GET only, read-only access to the table; the report is kept a minute |
 | Monitoring | Amazon CloudWatch: one dashboard (claims won and lost, claim time p50 and p99, deliveries confirmed, Lambda errors, DynamoDB transaction conflicts, stream lag), fed by Embedded Metric Format log lines from the API. `npm run check:cloud` prints its link |
 | Infrastructure as code, hosting | AWS Amplify Gen 2 (CDK), region ap-southeast-2 (Sydney) |

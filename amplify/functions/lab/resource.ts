@@ -4,8 +4,8 @@ export const lab = defineFunction({
   name: 'razai-lab',
   entry: './handler.ts',
   runtime: 22,
-  // Fifty claims at once from one function: more memory buys more CPU for the parallel transactions.
-  memoryMB: 1024,
+  // Up to 1,000 claims at once from one function. Node uses one core; 1,792 MB is where Lambda gives a whole vCPU.
+  memoryMB: 1792,
   timeoutSeconds: 60,
   resourceGroupName: 'data',
 });
