@@ -1,0 +1,25 @@
+{
+  "points": [
+    { "id": "P-COLLEGE", "name": "College gate desk", "lat": 28.6139, "lng": 77.209 }
+  ],
+  "shelters": [
+    {
+      "id": "S-EXAMPLE",
+      "name": "Example night shelter (replace me)",
+      "area": "Example area",
+      "lat": 28.62,
+      "lng": 77.22,
+      "capacity": 40,
+      "occupancy": 30,
+      "hasChildren": false,
+      "hasElderly": true,
+      "needs": { "BLANKET": 20 }
+    }
+  ],
+  "people": [
+    { "name": "Coordinator", "role": "coordinator" },
+    { "name": "Volunteer One", "role": "volunteer" },
+    { "name": "Volunteer Two", "role": "volunteer" },
+    { "name": "Shelter caretaker", "role": "caretaker", "shelterId": "S-EXAMPLE" }
+  ]
+}

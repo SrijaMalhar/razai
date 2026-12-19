@@ -9,3 +9,5 @@ coverage/
 *.log
 cdk.out/
 .demo-accounts.local.json
+pilot.local.json
+.pilot-accounts.local.json
