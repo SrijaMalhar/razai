@@ -398,7 +398,7 @@ like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
 npm test
 ```
 
-1,996 tests: 1,684 in the core (most against DynamoDB Local, so start it first) and 312 for the web screens. About 1,800 of them are
+2,009 tests: 1,697 in the core (most against DynamoDB Local, so start it first) and 312 for the web screens. About 1,800 of them are
 table-driven: one check run over a long list of real inputs, each case its own line in the output. What they cover:
 
 | Area | Tests | What each case checks |
@@ -416,7 +416,8 @@ Plus the scenario tests: 50 simultaneous claims on one bundle, 40 volunteers rac
 code lockout after 5 tries, redirect suggestions, a donor following a donation without ever seeing who carried it, the chain of custody
 catching a step edited straight in the database, the night report naming nobody, a property test that plays six seeded random nights and
 checks every ledger rule after each round, the rush test (including the same taps done read-then-write, which double-books), the volunteer's
-offline outbox and the screens kept on the phone. `npm run test:web` runs the web tests on their own. `npm run test:voice` runs the Telegram
+offline outbox and the screens kept on the phone, and the public lab: 250 volunteers on one bundle with exactly one winner, a throttled
+claim retried instead of failing, and every lab record deleted afterwards. `npm run test:web` runs the web tests on their own. `npm run test:voice` runs the Telegram
 voice flow and the volunteer alerts end to end against local stand-ins.
 
 Writing these found three real bugs, now fixed: "कम्बल" (another spelling of blanket) was read as "कम" (less), "12 aur child jacket" was split
