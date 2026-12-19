@@ -5,10 +5,11 @@
  *
  *   npm run check:live
  *
- * Signs in with the demo accounts in .demo-accounts.local.json (written by seed:cloud). It adds one demo bundle of
- * 1 blanket to the demo drive and carries it to a shelter: coordinator logs it, a volunteer claims and scans it,
- * the caretaker's screen shows the code, the volunteer types it. Then it checks the custody seals, the books and the
- * donor page. It never prints a password, a token or the handover code.
+ * Signs in with the demo accounts in .demo-accounts.local.json (written by seed:cloud). It adds three 1-blanket demo
+ * bundles to the demo drive: one carried to a shelter (log, claim, scan, the caretaker's code, deliver), one whose
+ * shelter fills up mid-ride so the stream suggests a re-route, and one given back. Along the way it checks the live
+ * change notices, the hold timer (with AWS credentials), the custody seals, the books, the donor page and that the
+ * Telegram webhook refuses strangers. The need it lowers is put back. It never prints a password, token or code.
  * To put the demo drive back exactly as seeded afterwards: npm run seed:cloud -- --reset
  */
 import { readFileSync } from 'node:fs';
@@ -24,7 +25,10 @@ type Gql = { data?: Record<string, unknown>; errors?: { message: string }[] };
 const VIEW = `query View($op: String!, $input: AWSJSON) { view(op: $op, input: $input) }`;
 const ACT = `mutation Act($op: String!, $input: AWSJSON) { act(op: $op, input: $input) }`;
 
-const outputs = JSON.parse(readFileSync('amplify_outputs.json', 'utf8')) as Record<string, unknown> & { custom?: { donorLookupUrl?: string } };
+const outputs = JSON.parse(readFileSync('amplify_outputs.json', 'utf8')) as Record<string, unknown> & {
+  auth?: { aws_region?: string };
+  custom?: { donorLookupUrl?: string; holdScheduleGroup?: string; region?: string; telegramWebhookUrl?: string };
+};
 Amplify.configure(outputs);
 const client = generateClient();
 
@@ -71,6 +75,57 @@ async function step<T>(what: string, run: () => Promise<{ result: T; ms: number 
     throw e;
   }
 }
+
+
+const ON_CHANGE = `subscription OnChange { onChange { driveId kind at bundleId shelterId } }`;
+type Change = { kind: string; bundleId?: string; shelterId?: string; ms: number };
+
+/** Listen on the same subscription the screens use; every notice is kept with how long after start it came. */
+function listen() {
+  const started = Date.now();
+  const seen: Change[] = [];
+  const waiting: { match: (c: Change) => boolean; done: (c?: Change) => void }[] = [];
+  const sub = (client.graphql({ query: ON_CHANGE }) as unknown as {
+    subscribe(o: { next: (v: Gql) => void; error: (e: unknown) => void }): { unsubscribe(): void };
+  }).subscribe({
+    next: (v) => {
+      const c = v.data?.onChange as Omit<Change, 'ms'> | undefined;
+      if (!c) return;
+      const change = { ...c, ms: Date.now() - started };
+      seen.push(change);
+      for (const w of waiting.splice(0)) (w.match(change) ? w.done(change) : waiting.push(w));
+    },
+    error: () => undefined,
+  });
+  return {
+    first: (match: (c: Change) => boolean, timeoutMs: number) =>
+      new Promise<Change | undefined>((done) => {
+        const hit = seen.find(match);
+        if (hit) return done(hit);
+        waiting.push({ match, done });
+        setTimeout(() => done(undefined), timeoutMs);
+      }),
+    stop: () => sub.unsubscribe(),
+  };
+}
+
+/** The hold's own timer on EventBridge Scheduler. Needs AWS credentials (aws login); skipped without them. */
+async function holdTimer(bundleId: string, shouldExist: boolean) {
+  const group = outputs.custom?.holdScheduleGroup;
+  if (!group) return console.log('  note  Hold timer: no holdScheduleGroup in amplify_outputs.json');
+  const { SchedulerClient, GetScheduleCommand } = await import('@aws-sdk/client-scheduler');
+  const scheduler = new SchedulerClient({ region: outputs.custom?.region ?? outputs.auth?.aws_region });
+  try {
+    const s = await scheduler.send(new GetScheduleCommand({ Name: `hold-${bundleId}`, GroupName: group }));
+    shouldExist ? ok('Hold timer set on EventBridge Scheduler', s.ScheduleExpression ?? '') : bad('Hold timer removed at pickup', 'still scheduled');
+  } catch (e) {
+    const name = (e as Error).name;
+    if (name === 'ResourceNotFoundException') shouldExist ? bad('Hold timer set on EventBridge Scheduler', 'no schedule for this hold') : ok('Hold timer removed at pickup');
+    else console.log(`  note  Hold timer not checked (${name}: sign in with aws login to include it)`);
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Dashboard {
   snapshot: {
@@ -122,8 +177,14 @@ async function main() {
   const runs = await step('My runs (query)', () => call<{ active?: { id: string }; available: boolean }>('view', 'myRuns'), (r) => (r.active ? `already holding ${r.active.id}` : 'free'));
   if (runs.active) throw new StepFailed(`${volunteer.name} already holds ${runs.active.id}. Finish or release it in the app, or reseed, then run this again.`);
   if (!runs.available) await step('Switch on "I can ride now" (mutation)', () => call('act', 'setAvailable', { available: true }));
+  const heard = listen();
   await step('Claim (mutation)', () => call<{ holdExpiresAt: string }>('act', 'claim', { bundleId: logged.id, shelterId: shelter.id, requestId: randomUUID() }), () => 'held for 20 minutes');
+  const notice = await heard.first((c) => c.bundleId === logged.id, 15_000);
+  notice ? ok('Open screens hear about it (subscription)', `"${notice.kind}" after ${notice.ms} ms`) : bad('Open screens hear about it (subscription)', 'no change notice within 15 s');
+  heard.stop();
+  await holdTimer(logged.id, true);
   await step('Scan the label (mutation)', () => call<{ state: string }>('act', 'pickup', { bundleId: logged.id, scannedId: logged.id, requestId: randomUUID() }), (b) => b.state);
+  await holdTimer(logged.id, false);
 
   console.log(`\nCaretaker at ${shelter.name}`);
   await as(caretaker);
@@ -154,6 +215,60 @@ async function main() {
     const b = body.result?.bundles.find((x) => x.id === logged.id);
     b?.stage === 'DELIVERED' && b.custody.intact ? ok('Donor page', `${donation.code} shows it delivered, seals intact`) : bad('Donor page', JSON.stringify(b ?? body));
   }
+
+  console.log(`\nA shelter fills up mid-ride (DynamoDB Streams)`);
+  await as(coordinator);
+  const second = await step('Log another blanket (mutation)', () => call<{ id: string }>('act', 'logBundle', { pointId: point.id, item: 'BLANKET', qty: 1, donationCode: donation.code, requestId: randomUUID() }), (x) => x.id);
+  await as(volunteer);
+  await step('Claim and scan it for the same shelter (mutations)', async () => {
+    const t = Date.now();
+    await call('act', 'claim', { bundleId: second.id, shelterId: shelter.id, requestId: randomUUID() });
+    await call('act', 'pickup', { bundleId: second.id, scannedId: second.id, requestId: randomUUID() });
+    return { result: null, ms: Date.now() - t };
+  });
+  await as(caretaker);
+  const needs = await step('The caretaker\'s needs (query)', () => call<{ needs: { item: string; requested: number; remaining: number }[]; incoming: { bundleId: string; code: string }[] }>('view', 'incoming'), () => 'read');
+  const blanket = needs.needs.find((n) => n.item === 'BLANKET')!;
+  const lowered = blanket.requested - blanket.remaining - 1;
+  try {
+    await step('Lower the need below what is on the way (mutation)', () => call('act', 'setNeed', { item: 'BLANKET', requested: Math.max(0, lowered) }), () => `${blanket.requested} to ${Math.max(0, lowered)}`);
+    await as(volunteer);
+    let redirect: { bundleId: string; toShelterId: string } | undefined;
+    const t = Date.now();
+    while (!redirect && Date.now() - t < 30_000) {
+      const r = await call<{ redirects: { bundleId: string; toShelterId: string }[] }>('view', 'myRuns');
+      redirect = r.result.redirects.find((x) => x.bundleId === second.id);
+      if (!redirect) await sleep(2_000);
+    }
+    if (redirect) {
+      ok('The rider is offered a re-route', `to ${dash.snapshot.shelters.find((x) => x.id === redirect!.toShelterId)?.name ?? redirect.toShelterId} after ${Date.now() - t} ms`);
+      await step('Keep the original route (mutation)', () => call('act', 'declineRedirect', { bundleId: second.id }));
+    } else bad('The rider is offered a re-route', 'no suggestion within 30 s: check the stream Lambda');
+  } finally {
+    await as(caretaker);
+    await step('Put the need back (mutation)', () => call('act', 'setNeed', { item: 'BLANKET', requested: blanket.requested }), () => String(blanket.requested));
+  }
+  const code = needs.incoming.find((i) => i.bundleId === second.id)?.code;
+  await as(volunteer);
+  if (code) await step('Deliver it (mutation)', () => call<{ state: string }>('act', 'verify', { bundleId: second.id, code, requestId: randomUUID() }), (x) => x.state);
+  else bad('Deliver it', 'the caretaker had no code for it');
+
+  console.log('\nGiving a run back');
+  await as(coordinator);
+  const third = await step('Log a third blanket (mutation)', () => call<{ id: string }>('act', 'logBundle', { pointId: point.id, item: 'BLANKET', qty: 1, donationCode: donation.code, requestId: randomUUID() }), (x) => x.id);
+  await as(volunteer);
+  await step('Claim it (mutation)', () => call('act', 'claim', { bundleId: third.id, shelterId: shelter.id, requestId: randomUUID() }), () => 'held');
+  await step('Give it back (mutation)', () => call<boolean>('act', 'release', { bundleId: third.id }), (r) => (r ? 'back in the pool' : 'nothing to release'));
+  await holdTimer(third.id, false);
+  await signOut().catch(() => undefined);
+
+  console.log('\nTelegram webhook');
+  const hook = outputs.custom?.telegramWebhookUrl;
+  if (!hook) console.log('  note  no telegramWebhookUrl in amplify_outputs.json');
+  else {
+    const res = await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    res.status === 401 ? ok('Refuses a message that is not from Telegram', 'HTTP 401') : bad('Refuses a message that is not from Telegram', `HTTP ${res.status}`);
+  }
 }
 
 main()
@@ -162,6 +277,6 @@ main()
     else if (!failures) bad('Stopped', e.message);
   })
   .finally(() => {
-    console.log(failures ? `\n${failures} problem(s). The first one is where it stopped.` : '\nOne delivery went through the live site end to end. To restore the demo drive exactly: npm run seed:cloud -- --reset');
+    console.log(failures ? `\n${failures} problem(s). The first one is where it stopped.` : '\nThe live site handled a delivery, a mid-ride re-route and a give-back end to end. To restore the demo drive exactly: npm run seed:cloud -- --reset');
     process.exit(failures ? 1 : 0);
   });
