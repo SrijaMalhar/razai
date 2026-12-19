@@ -16,6 +16,7 @@
     "seed:cloud": "tsx scripts/seed-cloud.ts",
     "pilot:setup": "tsx scripts/pilot-setup.ts",
     "check:cloud": "tsx scripts/check-cloud.ts",
+    "check:live": "tsx scripts/check-live.ts",
     "seed": "npm run seed -w @razai/local",
     "sandbox": "ampx sandbox",
     "telegram:setup": "tsx scripts/telegram-setup.ts",
