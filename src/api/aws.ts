@@ -5,8 +5,7 @@
 import { Amplify } from 'aws-amplify';
 import { generateClient } from 'aws-amplify/api';
 import { RazaiApiError, type ApiError, type Transport } from './transport';
-
-const READS = new Set(['me', 'dashboard', 'myRuns', 'incoming', 'bundleHistory']);
+import { READ_OPS } from './ops';
 
 const VIEW = /* GraphQL */ `query View($op: String!, $input: AWSJSON) { view(op: $op, input: $input) }`;
 const ACT = /* GraphQL */ `mutation Act($op: String!, $input: AWSJSON) { act(op: $op, input: $input) }`;
@@ -25,7 +24,7 @@ export class AwsTransport implements Transport {
   private readonly client = generateClient();
 
   async call<T>(op: string, input: Record<string, unknown> = {}): Promise<T> {
-    const read = READS.has(op);
+    const read = READ_OPS.has(op);
     let res: GqlResult;
     try {
       res = (await this.client.graphql({ query: read ? VIEW : ACT, variables: { op, input: JSON.stringify(input) } })) as GqlResult;
