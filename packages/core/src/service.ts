@@ -9,6 +9,7 @@ import { compareCoordination } from './compare.js';
 import { planNight } from './frostline.js';
 import { distanceSource } from './geo.js';
 import { normalizeDonationCode } from './codes.js';
+import { isDemoDrive } from './judge.js';
 import { ITEMS, type CollectionPoint, type Item, type Role, type Shelter } from './types.js';
 
 export interface Caller {
@@ -440,10 +441,8 @@ export class RazaiService {
   }
 
   /** Writes must arrive as GraphQL mutations, reads as queries. */
-  /** The demo drive: every shelter on it was put there by the seed. A real drive (pilot:setup) has none of those. */
   private async onDemoDrive(): Promise<boolean> {
-    const { shelters } = await this.deps.ledger.snapshot();
-    return shelters.length > 0 && shelters.every((s) => s.seeded);
+    return isDemoDrive((await this.deps.ledger.snapshot()).shelters);
   }
 
   isWrite(op: string): boolean | undefined {
