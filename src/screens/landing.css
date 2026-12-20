@@ -137,3 +137,14 @@
   .lp-register li { grid-template-columns: 1fr; gap: 4px; }
   .lp-register .n { text-align: left; font-size: 34px; }
 }
+
+/* The judge pass: three doors into the live app on the demo drive. */
+.lp-judge { margin-top: 26px; }
+.lp-judge > p { color: var(--dim); font-size: 15px; margin: 0 0 10px; }
+.lp-doors { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.lp-door { display: flex; flex-direction: column; gap: 3px; height: 100%; padding: 12px 14px; border-radius: 14px; text-decoration: none; color: var(--kapas); background: rgba(46, 62, 111, 0.45); box-shadow: inset 0 0 0 1.5px #4a5b8c; }
+.lp-door:hover, .lp-door:focus-visible { box-shadow: inset 0 0 0 1.5px var(--haldi); }
+.lp-door b { font-size: 16px; font-weight: 650; }
+.lp-door b::after { content: ' \2192'; color: var(--haldi); }
+.lp-door small { font-size: 13px; color: var(--dim); line-height: 1.35; }
+@media (max-width: 720px) { .lp-doors { grid-template-columns: 1fr; } }

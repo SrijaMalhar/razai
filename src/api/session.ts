@@ -6,6 +6,8 @@ export interface Me {
   role: 'coordinator' | 'volunteer' | 'caretaker';
   name: string;
   shelterId?: string;
+  /** A shared demo account opened through the judge pass. */
+  demo?: boolean;
 }
 
 export interface Session {

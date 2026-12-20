@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Me } from '../api/session';
 
 /** Local mode only. In AWS, people sign in with Cognito and their role comes from their account. */
-export function RolePicker({ onPick }: { onPick: (me: Me) => void }) {
+export function RolePicker({ onPick, autoRole }: { onPick: (me: Me) => void; autoRole?: Me['role'] }) {
   const [users, setUsers] = useState<Me[]>();
   const [err, setErr] = useState<string>();
   const [resetting, setResetting] = useState(false);
@@ -12,6 +12,11 @@ export function RolePicker({ onPick }: { onPick: (me: Me) => void }) {
       .then((d) => setUsers(d.users))
       .catch(() => setErr('The local API is not running. Start it with: npm run dev:api'));
   }, []);
+  // The judge pass: open that role's first demo account without asking.
+  useEffect(() => {
+    const first = autoRole && users?.find((u) => u.role === autoRole);
+    if (first) onPick(first);
+  }, [autoRole, users, onPick]);
   if (err) return <div className="picker"><div className="error">{err}</div></div>;
   if (!users) return <div className="empty">Loading demo accounts…</div>;
   const group = (role: Me['role']) => users.filter((u) => u.role === role);

@@ -1,4 +1,5 @@
 import './landing.css';
+import { JUDGE_DOORS, judgeHref } from '../lib/judge';
 
 /**
  * The first thing anyone sees, before signing in: the problem in one look (a group chat next to Razai at the
@@ -41,6 +42,19 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
             Neither needs a sign-in. The first throws up to 1,000 claims at the live AWS backend; the replay was recorded through the real
             app on demo data.
           </p>
+          <div className="lp-judge">
+            <p id="lp-judge-h">Or step inside the live app, no sign-up, as</p>
+            <ul className="lp-doors" aria-labelledby="lp-judge-h">
+              {JUDGE_DOORS.map((d) => (
+                <li key={d.role}>
+                  <a className="lp-door" href={judgeHref(d.role)}>
+                    <b>{d.label[0]!.toUpperCase() + d.label.slice(1)}</b>
+                    <small>{d.sees}</small>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <section className="lp-duel" aria-label="The same moment in a group chat and in Razai">
