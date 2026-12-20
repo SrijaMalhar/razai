@@ -75,9 +75,15 @@
 .hold .mini { width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(var(--neel) 0 82%, #dfe5f0 82%); }
 
 /* proof */
-.lp-proof { display: flex; gap: 14px 28px; flex-wrap: wrap; border-top: 1.5px dashed var(--seam); border-bottom: 1.5px dashed var(--seam); padding: 20px 0; margin-top: 10px; color: var(--dim); font-size: 15px; }
-.lp-proof b { color: var(--kapas); font-weight: 650; font-size: 17px; }
-.lp-proof-run { margin-left: auto; color: var(--haldi) !important; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-style: dashed; }
+.lp-proofs { border-top: 1.5px dashed var(--seam); border-bottom: 1.5px dashed var(--seam); padding: 28px 0 30px; margin-top: 10px; }
+.lp-proofs h2 { font-size: 15px; font-weight: 650; color: var(--dim); letter-spacing: 0.01em; margin: 0 0 16px; }
+.lp-proofs ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.lp-proofs li { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px 20px; border-radius: 16px; background: rgba(28, 39, 70, 0.55); border: 1.5px solid var(--seam); }
+.lp-proof-k { font-size: 13.5px; color: var(--dim); }
+.lp-proof-n { font-size: 34px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; color: var(--haldi); }
+.lp-proofs p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--dim); flex: 1; }
+.lp-proofs a { margin-top: 6px; align-self: flex-start; color: var(--haldi); font-weight: 650; text-decoration: underline; text-underline-offset: 4px; text-decoration-style: dashed; }
+@media (max-width: 900px) { .lp-proofs ol { grid-template-columns: 1fr; } }
 
 /* the four things */
 .lp-rows { padding: 64px 0 20px; }

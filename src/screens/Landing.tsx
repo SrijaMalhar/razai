@@ -94,11 +94,37 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
         </section>
       </main>
 
-      <section className="lp-proof" id="how" aria-label="How it holds up">
-        <div><b>1,000 taps on one bundle</b> on live AWS: 1 winner</div>
-        <div><b>Without the transaction</b>: 1,000 told “yours”</div>
-        <div><b>Every item accounted for</b> after every step</div>
-        <a className="lp-proof-run" href="#/lab">Run it yourself</a>
+      <section className="lp-proofs" id="how" aria-labelledby="lp-proofs-h">
+        <h2 id="lp-proofs-h">Three things you can check for yourself</h2>
+        <ol>
+          <li>
+            <span className="lp-proof-k">It can't promise a bundle twice</span>
+            <b className="lp-proof-n">1 of 1,000</b>
+            <p>
+              1,000 volunteers tap Claim on one bundle on live AWS, and exactly one gets it. The same taps without the transaction tell all
+              1,000 the bundle is theirs.
+            </p>
+            <a href="#/lab">Run it yourself</a>
+          </li>
+          <li>
+            <span className="lp-proof-k">It races the coldest hour</span>
+            <b className="lp-proof-n">61%</b>
+            <p>
+              of the night's cold covered on the demo drive with one rider, planned all at once with min-cost flow and proven best. One run
+              at a time covers 44 to 46%, a group chat 29 to 36%.
+            </p>
+            <a href="#/demo">See a drive night</a>
+          </li>
+          <li>
+            <span className="lp-proof-k">Nobody can quietly rewrite it</span>
+            <b className="lp-proof-n">SHA-256</b>
+            <p>
+              A donor's own phone recomputes every seal on their blankets' journey and follows it to one root for the whole drive. Change one
+              letter and every seal after it breaks.
+            </p>
+            <a href="#/track/D-DEMO-2026">Check a donation</a>
+          </li>
+        </ol>
       </section>
 
       <section className="lp-why" aria-labelledby="lp-why-h">
