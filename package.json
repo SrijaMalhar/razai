@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @razai/core && npm run typecheck -w @razai/local",
     "seed:cloud": "tsx scripts/seed-cloud.ts",
     "pilot:setup": "tsx scripts/pilot-setup.ts",
+    "pilot:readme": "tsx scripts/pilot-readme.ts",
     "check:cloud": "tsx scripts/check-cloud.ts",
     "check:live": "tsx scripts/check-live.ts",
     "seed": "npm run seed -w @razai/local",

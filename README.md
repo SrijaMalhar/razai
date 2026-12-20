@@ -34,6 +34,9 @@ promised to one volunteer at a time, and it only counts as delivered when the sh
 Blankets get collected every December. What fails is the last kilometre: which bundle, carried by whom, to which shelter, before
 its coldest hour. That is the part Razai does.
 
+<!-- pilot:start -->
+<!-- pilot:end -->
+
 ## Try to break it
 
 The hard part of a drive night is keeping the count right while many people act at once: two volunteers tapping the same
@@ -437,7 +440,9 @@ npm run pilot:setup -- --reset             # replaces the demo drive; nothing it
 
 The file is checked whole before anything is written (ids, coordinates in India, whole-number needs, every caretaker tied to a
 listed shelter). Sign-ins go to `.pilot-accounts.local.json`, never to the screen. Bundles are logged at the desk on the night,
-like any drive. `npm run seed:cloud -- --reset` brings the demo back afterwards.
+like any drive. When the night is done, `npm run pilot:readme -- --write` reads the public night report and writes the section at
+the top of this file from it, so the numbers there are the app's own; it refuses a report that holds any demo data. Then
+`npm run seed:cloud -- --reset` brings the demo back.
 
 ## Tests
 
