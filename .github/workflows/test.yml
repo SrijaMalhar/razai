@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # The core tests run against a real DynamoDB engine, as they do locally.
+      dynamodb:
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
+    env:
+      DDB_ENDPOINT: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # npm ci rejects the lockfile (see amplify.yml); npm install keeps the locked versions.
+      - run: npm install --no-audit --no-fund
+      - name: Wait for DynamoDB Local
+        run: timeout 60 bash -c 'until curl -s -o /dev/null http://127.0.0.1:8000; do sleep 1; done'
+      - run: npm run typecheck
+      - run: npm test
