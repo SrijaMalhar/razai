@@ -161,8 +161,8 @@ export function Landing({ onOpenApp }: { onOpenApp: () => void }) {
         </p>
       </section>
 
-      <section className="lp-rows">
-        <h2>Four things a group chat gets wrong on a drive night</h2>
+      <section className="lp-rows" aria-labelledby="lp-rows-h">
+        <h2 id="lp-rows-h">Four things a group chat gets wrong on a drive night</h2>
         <ol>
           <li>
             <span className="lp-glyph two" aria-hidden />
