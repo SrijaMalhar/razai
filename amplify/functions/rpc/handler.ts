@@ -26,7 +26,7 @@ async function callerFor(identity: AppSyncEvent['identity']): Promise<Caller> {
   const sub = identity?.sub;
   if (!sub) throw new RazaiError('INVALID_INPUT', 'Sign in first');
   const existing = await L.getProfile(sub);
-  if (existing) return { userId: existing.userId, role: existing.role, name: existing.name, shelterId: existing.shelterId };
+  if (existing) return { userId: existing.userId, role: existing.role, name: existing.name, shelterId: existing.shelterId, demo: existing.demo };
   // First visit after sign-up: everyone starts as a volunteer.
   const given = typeof identity?.claims?.given_name === 'string' ? identity.claims.given_name.trim().slice(0, 40) : '';
   const profile: Profile = { userId: sub, role: 'volunteer', name: given || 'Volunteer' };

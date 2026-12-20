@@ -72,3 +72,48 @@ describe('a volunteer who can\'t ride now', () => {
     await expect(svc.call('setAvailable', { available: false }, ravi)).rejects.toMatchObject({ code: 'VOLUNTEER_BUSY' });
   });
 });
+
+describe('a shared demo account (the judge pass)', () => {
+  let ctx: Awaited<ReturnType<typeof freshLedger>>;
+  let svc: RazaiService;
+  const guest = { userId: 'G-COORD', role: 'coordinator' as const, name: 'Guest coordinator', demo: true };
+  const guestRider = { userId: 'V1', role: 'volunteer' as const, name: 'Guest volunteer', demo: true };
+  beforeAll(async () => {
+    ctx = await freshLedger();
+    await seed(ctx.ledger, 2);
+    svc = new RazaiService({ ledger: ctx.ledger, forecasts: noForecasts, publish: async () => undefined, now: ctx.clock.now });
+  });
+  afterAll(() => ctx.cleanup());
+
+  it('works the demo drive like any coordinator', async () => {
+    const view = (await svc.call('dashboard', {}, guest)) as { snapshot: { shelters: unknown[] } };
+    expect(view.snapshot.shelters).toHaveLength(3);
+  });
+
+  it('marks what it logs as demo data', async () => {
+    const b = (await svc.call('logBundle', { pointId: 'P-HOSTEL', item: 'BLANKET', qty: 4, requestId: 'judge-1' }, guest)) as { seeded: boolean };
+    expect(b.seeded).toBe(true);
+  });
+
+  it('never sends a receipt to an address someone typed', async () => {
+    await expect(
+      svc.call('logBundle', { pointId: 'P-HOSTEL', item: 'BLANKET', qty: 4, donorEmail: 'someone@example.org', requestId: 'judge-2' }, guest),
+    ).rejects.toThrow(/receipts by email/);
+  });
+
+  it('cannot link a Telegram chat', async () => {
+    await expect(svc.call('telegramLinkCode', {}, guestRider)).rejects.toThrow(/Telegram/);
+  });
+
+  it('is shut out the moment a real shelter is on the drive, reads included', async () => {
+    await ctx.ledger.putShelter({ id: 'S-REAL', name: 'A real shelter', area: 'North', lat: 28.66, lng: 77.23, capacity: 40, occupancy: 30, hasChildren: false, hasElderly: false, seeded: false });
+    await expect(svc.call('dashboard', {}, guest)).rejects.toThrow(/demo account/);
+    await expect(svc.call('myRuns', {}, guestRider)).rejects.toThrow(/demo account/);
+    await expect(svc.call('logBundle', { pointId: 'P-HOSTEL', item: 'BLANKET', qty: 1, requestId: 'judge-3' }, guest)).rejects.toThrow(/demo account/);
+    // It can still ask who it is, so the screen can say why it is closed.
+    expect(await svc.call('me', {}, guest)).toMatchObject({ role: 'coordinator' });
+    // A real account is not affected.
+    const real = { userId: 'C1', role: 'coordinator' as const, name: 'Coordinator' };
+    await expect(svc.call('dashboard', {}, real)).resolves.toBeTruthy();
+  });
+});

@@ -17,6 +17,8 @@ export interface Caller {
   name: string;
   /** Caretakers only. */
   shelterId?: string;
+  /** A shared demo account: anyone can sign in as it, so it only ever reads or changes the demo drive. */
+  demo?: boolean;
 }
 
 export interface ChangeNotice {
@@ -267,7 +269,10 @@ export class RazaiService {
           const typed = optStr(input, 'donationCode', 20);
           const donationCode = typed ? normalizeDonationCode(typed) : undefined;
           if (typed && !donationCode) throw new RazaiError('INVALID_INPUT', 'That donation code does not look right');
+          // A demo account is shared with anyone who opens the judge pass: it never sends mail to an address it was given.
+          if (donorEmail && caller.demo) throw new RazaiError('INVALID_INPUT', 'Demo accounts do not send receipts by email');
           return L.logBundle({
+            seeded: caller.demo || undefined,
             pointId: str(input, 'pointId'),
             item: item(input),
             qty: int(input, 'qty', 1, 200),
@@ -317,6 +322,7 @@ export class RazaiService {
         run: async (_input, caller) => {
           // Caretakers send voice notes; volunteers get re-route and hold reminders.
           if (caller.role !== 'caretaker' && caller.role !== 'volunteer') throw new RazaiError('INVALID_INPUT', 'Only caretakers and volunteers link Telegram');
+          if (caller.demo) throw new RazaiError('INVALID_INPUT', 'Demo accounts are shared, so they cannot link a Telegram chat');
           return L.createLinkCode(caller.userId);
         },
       },
@@ -434,6 +440,12 @@ export class RazaiService {
   }
 
   /** Writes must arrive as GraphQL mutations, reads as queries. */
+  /** The demo drive: every shelter on it was put there by the seed. A real drive (pilot:setup) has none of those. */
+  private async onDemoDrive(): Promise<boolean> {
+    const { shelters } = await this.deps.ledger.snapshot();
+    return shelters.length > 0 && shelters.every((s) => s.seeded);
+  }
+
   isWrite(op: string): boolean | undefined {
     return Object.hasOwn(this.ops, op) ? this.ops[op]!.write : undefined;
   }
@@ -443,6 +455,9 @@ export class RazaiService {
     const entry = Object.hasOwn(this.ops, op) ? this.ops[op] : undefined;
     if (!entry) throw new RazaiError('INVALID_INPUT', `Unknown operation ${op}`);
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    if (caller.demo && op !== 'me' && !(await this.onDemoDrive())) {
+      throw new RazaiError('NOT_HOLDER', 'This is a shared demo account and tonight\'s drive is a real one, so it stays closed to it');
+    }
     const result = await entry.run(args, caller);
     if (entry.write) {
       await this.deps.publish({

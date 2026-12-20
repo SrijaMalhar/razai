@@ -188,6 +188,8 @@ export interface Profile {
   name: string;
   /** Caretakers only: the one shelter they speak for. */
   shelterId?: string;
+  /** A shared demo account (the judge pass). It only ever opens the demo drive. */
+  demo?: boolean;
 }
 
 /** Bundles a donor handed in together. The code is the only way to look it up; nothing about the donor is kept here. */
