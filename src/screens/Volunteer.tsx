@@ -118,7 +118,7 @@ export function Volunteer() {
     ] as const;
 
   return (
-    <div className="phone stack-lg">
+    <main className="phone stack-lg">
       {flash && (
         <div className="notice spread" role="status">
           <span>{flash}</span>
@@ -310,6 +310,6 @@ export function Volunteer() {
           <TelegramLink purpose="volunteer" />
         </>
       )}
-    </div>
+    </main>
   );
 }

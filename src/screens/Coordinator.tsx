@@ -66,7 +66,8 @@ export function Coordinator() {
   const { snapshot: s } = data;
   const asks = data.escalations.length;
   return (
-    <div className="coord">
+    <main className="coord">
+      <h1 className="sr-only">Drive night, coordinator view</h1>
       <div className="coord-head">
         <LedgerStrip
           balance={data.balance}
@@ -81,9 +82,9 @@ export function Coordinator() {
         />
         <ColdCurve forecasts={data.forecasts} />
       </div>
-      <aside className="pane">
+      <aside className="pane" aria-labelledby="coord-need-h">
         <div className="spread" style={{ marginBottom: 12 }}>
-          <h2>Who needs help most</h2>
+          <h2 id="coord-need-h">Who needs help most</h2>
         </div>
         <ShelterRail shelters={s.shelters} needs={s.needs} priorities={data.priorities} selected={focus} onSelect={setFocus} />
       </aside>
@@ -120,7 +121,7 @@ export function Coordinator() {
           </div>
         )}
       </div>
-      <aside className="pane col" style={{ gap: 14 }}>
+      <aside className="pane col" style={{ gap: 14 }} aria-label="Coordinator workspace">
         <nav className="seg wide" aria-label="Coordinator tools">
           {TABS.map(([id, label]) => (
             <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>
@@ -163,6 +164,6 @@ export function Coordinator() {
           <Compare shelters={s.shelters} />
         )}
       </aside>
-    </div>
+    </main>
   );
 }

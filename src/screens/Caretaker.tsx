@@ -90,7 +90,7 @@ export function Caretaker() {
   };
 
   return (
-    <div className="phone stack-lg">
+    <main className="phone stack-lg">
       <div className="care-head">
         <QuiltGauge
           size={68}
@@ -204,6 +204,6 @@ export function Caretaker() {
       </div>
 
       <TelegramLink />
-    </div>
+    </main>
   );
 }
